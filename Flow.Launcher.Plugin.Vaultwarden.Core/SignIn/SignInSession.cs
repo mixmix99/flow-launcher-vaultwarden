@@ -8,7 +8,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.SignIn
     ///     One sign-in: password first, then a 2FA code if the account needs one. It keeps the login hash, not the password, so a
     ///     code can be entered without typing the password again.
     /// </summary>
-    public sealed class SignInSession
+    public sealed class SignInSession : IDisposable
     {
         #region Public Properties
 
@@ -20,6 +20,11 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.SignIn
         #endregion
 
         #region Private Fields
+
+        /// <summary>
+        ///     The master key, kept until the vault is opened after the sign-in.
+        /// </summary>
+        private readonly byte[] _masterKey;
 
         /// <summary>
         ///     The client of the server.
@@ -51,10 +56,12 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.SignIn
         /// <param name="client">The client.</param>
         /// <param name="email">The email address.</param>
         /// <param name="loginHash">The login hash.</param>
+        /// <param name="masterKey">The master key, owned by this object.</param>
         /// <param name="deviceId">The device id.</param>
         /// <param name="result">The first answer.</param>
-        private SignInSession(VaultwardenClient client, string email, string loginHash, Guid deviceId, LoginResult result)
+        private SignInSession(VaultwardenClient client, string email, string loginHash, byte[] masterKey, Guid deviceId, LoginResult result)
         {
+            _masterKey = masterKey;
             _client = client;
             _email = email;
             _loginHash = loginHash;
@@ -62,9 +69,24 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.SignIn
             Result = result;
         }
 
+        /// <summary>
+        ///     Clears the master key.
+        /// </summary>
+        public void Dispose() => CryptographicOperations.ZeroMemory(_masterKey);
+
         #endregion
 
         #region Public Methods
+
+        #region CopyMasterKey
+
+        /// <summary>
+        ///     Copies the master key, to open the vault after the sign-in.
+        /// </summary>
+        /// <returns>The copy. The caller clears it.</returns>
+        public byte[] CopyMasterKey() => [.. _masterKey];
+
+        #endregion
 
         #region SendEmailCodeAsync
 
@@ -97,12 +119,16 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.SignIn
                 masterKey = await Task.Run(() => MasterKey.Derive(password, address, kdf), token);
                 var loginHash = MasterKey.ComputeLoginHash(masterKey, password);
                 var result = await client.LoginAsync(address, loginHash, deviceId, null, null, token);
-                return new SignInSession(client, address, loginHash, deviceId, result);
+                return new SignInSession(client, address, loginHash, masterKey, deviceId, result);
+            }
+            catch
+            {
+                CryptographicOperations.ZeroMemory(masterKey);
+                throw;
             }
             finally
             {
                 CryptographicOperations.ZeroMemory(password);
-                CryptographicOperations.ZeroMemory(masterKey);
             }
         }
 

@@ -1,6 +1,8 @@
 using System.Windows;
 using System.Windows.Media;
 using Flow.Launcher.Plugin.Vaultwarden.Core.Accounts;
+using Flow.Launcher.Plugin.Vaultwarden.Core.Vault;
+using Flow.Launcher.Plugin.Vaultwarden.Model;
 using Flow.Launcher.Plugin.Vaultwarden.View;
 using Flow.Launcher.Plugin.Vaultwarden.ViewModel;
 
@@ -28,7 +30,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests
                 var store = new AccountStore(() => stored, value => stored = value);
                 store.Save(new VaultAccount { Name = "Test", Server = new Uri("https://vault.example.com/"), Email = "user@example.com" });
 
-                var panel = new SettingsView(new SettingsViewModel(store));
+                var panel = new SettingsView(new SettingsViewModel(store, new VaultService(store, "unused"), new Settings(), () => { }));
                 panel.Measure(new Size(800, 600));
                 Assert.True(panel.DesiredSize.Height > 0);
 
@@ -41,6 +43,10 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests
                 Assert.Same(Brushes.Black, window.Background);
                 Assert.Same(Brushes.White, window.Foreground);
                 window.Close();
+
+                var password = new PasswordWindow("Unlock", (_, _) => Task.FromResult<string?>(null));
+                password.Measure(new Size(420, 400));
+                password.Close();
             }));
             thread.SetApartmentState(ApartmentState.STA);
             thread.Start();

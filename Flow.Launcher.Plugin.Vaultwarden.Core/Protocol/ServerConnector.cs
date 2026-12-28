@@ -31,6 +31,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Protocol
         {
             AllowAutoRedirect = false,
             UseCookies = false,
+            AutomaticDecompression = DecompressionMethods.All,
             ConnectCallback = async (context, token) =>
             {
                 var addresses = await Dns.GetHostAddressesAsync(context.DnsEndPoint.Host, token);

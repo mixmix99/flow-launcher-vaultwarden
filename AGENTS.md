@@ -43,6 +43,14 @@ dotnet test Vaultwarden.sln
 docker rm -f vwtest-server vwtest-mail; docker network rm vwtest
 ```
 
+## Official test vectors
+
+`OfficialVectorTests` decrypts Bitwarden's official test accounts. The files stay outside this repository because of their license. Clone `bitwarden/sdk-internal` somewhere else and point the variable to the folder. Run them after every change to cryptography or item formats.
+
+```powershell
+$env:VAULTWARDEN_TEST_VECTORS = '<clone>\test-vectors\users'
+```
+
 ## Definition of done
 
 1. `dotnet test Vaultwarden.sln` is green with no new warnings.

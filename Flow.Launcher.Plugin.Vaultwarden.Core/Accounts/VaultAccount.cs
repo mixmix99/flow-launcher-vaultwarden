@@ -39,5 +39,20 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Accounts
         public Uri Server { get; init; } = null!;
 
         #endregion
+
+        #region Public Methods
+
+        #region WithToken
+
+        /// <summary>
+        ///     Copies the account with another session token.
+        /// </summary>
+        /// <param name="refreshToken">The token. Empty means that a new sign-in is needed.</param>
+        /// <returns>The copy.</returns>
+        public VaultAccount WithToken(string refreshToken) => new() { Id = Id, DeviceId = DeviceId, Name = Name, Server = Server, Email = Email, RefreshToken = refreshToken };
+
+        #endregion
+
+        #endregion
     }
 }

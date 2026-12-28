@@ -1,9 +1,11 @@
 using Flow.Launcher.Plugin.Vaultwarden.Core.Accounts;
+using Flow.Launcher.Plugin.Vaultwarden.Core.Vault;
+using Flow.Launcher.Plugin.Vaultwarden.Model;
 
 namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
 {
     /// <summary>
-    ///     The settings panel: the accounts and what can be done with them.
+    ///     The settings panel: the accounts, what can be done with them, and the times for locking and clearing.
     /// </summary>
     public sealed class SettingsViewModel : BaseModel
     {
@@ -20,9 +22,28 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
         public bool IsUnreadable { get; private set; }
 
         /// <summary>
+        ///     The settings.
+        /// </summary>
+        public Settings Settings { get; }
+
+        /// <summary>
         ///     The account storage.
         /// </summary>
         public AccountStore Store { get; }
+
+        /// <summary>
+        ///     The vaults.
+        /// </summary>
+        public VaultService Vaults { get; }
+
+        #endregion
+
+        #region Private Fields
+
+        /// <summary>
+        ///     Saves the settings.
+        /// </summary>
+        private readonly Action _save;
 
         #endregion
 
@@ -32,9 +53,15 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
         ///     Creates the view model.
         /// </summary>
         /// <param name="store">The account storage.</param>
-        public SettingsViewModel(AccountStore store)
+        /// <param name="vaults">The vaults.</param>
+        /// <param name="settings">The settings.</param>
+        /// <param name="save">Saves the settings.</param>
+        public SettingsViewModel(AccountStore store, VaultService vaults, Settings settings, Action save)
         {
             Store = store;
+            Vaults = vaults;
+            Settings = settings;
+            _save = save;
             Refresh();
         }
 
@@ -59,12 +86,12 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
         #region Remove
 
         /// <summary>
-        ///     Removes an account from this computer.
+        ///     Removes an account with its cached vault from this computer.
         /// </summary>
         /// <param name="account">The account.</param>
         public void Remove(VaultAccount account)
         {
-            Store.Remove(account.Id);
+            Vaults.Remove(account.Id);
             Refresh();
         }
 
@@ -73,13 +100,22 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
         #region Reset
 
         /// <summary>
-        ///     Forgets all stored accounts.
+        ///     Forgets all stored accounts and cached vaults.
         /// </summary>
         public void Reset()
         {
-            Store.Reset();
+            Vaults.Reset();
             Refresh();
         }
+
+        #endregion
+
+        #region Save
+
+        /// <summary>
+        ///     Saves the settings.
+        /// </summary>
+        public void Save() => _save();
 
         #endregion
 

@@ -31,6 +31,17 @@
         </ItemsControl>
 
         <Button Padding="12,4" HorizontalAlignment="Left" Click="OnAddClick" Content="Add account" />
+        <StackPanel Margin="0,16,0,0" Orientation="Horizontal">
+            <TextBlock VerticalAlignment="Center" Text="Lock the vaults after" />
+            <TextBox Width="60" Margin="8,0" LostFocus="OnSettingLostFocus" Text="{Binding Settings.LockAfterMinutes, UpdateSourceTrigger=PropertyChanged}" ToolTip="1 to 720. Vaults are also locked when Windows is locked, at sleep and when Flow closes." />
+            <TextBlock VerticalAlignment="Center" Text="minutes without use" />
+        </StackPanel>
+        <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
+            <TextBlock VerticalAlignment="Center" Text="Clear copied values after" />
+            <TextBox Width="60" Margin="8,0" LostFocus="OnSettingLostFocus" Text="{Binding Settings.ClearClipboardSeconds, UpdateSourceTrigger=PropertyChanged}" ToolTip="5 to 300" />
+            <TextBlock VerticalAlignment="Center" Text="seconds" />
+        </StackPanel>
+        <CheckBox Margin="0,8,0,0" Click="OnSettingLostFocus" Content="Show user names in search results (Flow keeps the text of opened results in its history, unencrypted)" IsChecked="{Binding Settings.ShowUserNames}" />
         <TextBlock Margin="0,12,0,0" Opacity="0.7" Text="Accounts are stored encrypted for your Windows user. Your master password is never stored." TextWrapping="Wrap" />
     </StackPanel>
 </UserControl>

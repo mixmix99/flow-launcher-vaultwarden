@@ -25,6 +25,11 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests.Fakes
         #region Public Properties
 
         /// <summary>
+        ///     Called with the path before an answer is sent.
+        /// </summary>
+        public Action<string>? BeforeAnswer { get; set; }
+
+        /// <summary>
         ///     The sent requests: path and body.
         /// </summary>
         public List<(string Path, string Body, HttpRequestMessage Request)> Requests { get; } = [];
@@ -67,9 +72,10 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests.Fakes
         /// <inheritdoc />
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
-            Requests.Add((request.RequestUri!.PathAndQuery, await request.Content!.ReadAsStringAsync(cancellationToken), request));
+            Requests.Add((request.RequestUri!.PathAndQuery, request.Content is null ? string.Empty : await request.Content.ReadAsStringAsync(cancellationToken), request));
             if (_answers.Count == 0) throw new HttpRequestException("No connection.");
 
+            BeforeAnswer?.Invoke(request.RequestUri.PathAndQuery);
             var (status, body) = _answers.Dequeue();
             return new HttpResponseMessage(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
         }

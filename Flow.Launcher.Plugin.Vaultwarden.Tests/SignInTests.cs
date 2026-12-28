@@ -93,7 +93,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests
         [Fact]
         public async Task Refresh_SessionRevoked_GivesReason()
         {
-            _server.Answer(HttpStatusCode.Unauthorized, "{}");
+            _server.Answer(HttpStatusCode.BadRequest, """{"error":"invalid_grant"}""");
             using var client = CreateClient();
 
             var exception = await Assert.ThrowsAsync<VaultException>(() => client.RefreshAsync("old", CancellationToken.None));

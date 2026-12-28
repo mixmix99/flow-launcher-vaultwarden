@@ -2,7 +2,23 @@
 
 An unofficial [Flow Launcher](https://www.flowlauncher.com) plugin to search your own [Vaultwarden](https://github.com/dani-garcia/vaultwarden) vaults. Keyword: `vw`.
 
-> **Under development.** You can add accounts and sign in, with codes from an authenticator app, by email or from a YubiKey. Reading and searching the vault does not work yet.
+> **Under development.** There is no release yet.
+
+## Use
+
+1. Open the plugin settings in Flow and sign in to your server. Codes from an authenticator app, by email or from a YubiKey are supported.
+2. Type `vw` and a search text.
+
+| Key | On an item |
+| --- | --- |
+| Enter | copy the password, or the first secret of other item types |
+| Ctrl+Enter | copy the user name |
+| Alt+Enter | copy the one-time code |
+| Menu (Shift+Enter or right arrow) | all fields, and open the website |
+
+`vw lock` locks all vaults, `vw sync` loads changes. Vaults lock on their own after 15 minutes without use, at sleep, and when Windows is locked. Copied values are removed from the clipboard after 30 seconds.
+
+**Good to know:** Flow keeps the text of every opened result in its own history, unencrypted. This includes the names of items, but never passwords. User names are therefore hidden in search results unless you turn them on.
 
 ## Goals
 
@@ -23,7 +39,7 @@ Needs the .NET 9 SDK on Windows.
 dotnet test Vaultwarden.sln
 ```
 
-The live sign-in tests are skipped unless a disposable test server runs on this computer, see [AGENTS.md](AGENTS.md).
+The live tests are skipped unless a disposable test server runs on this computer, see [AGENTS.md](AGENTS.md).
 
 ## Not affiliated
 

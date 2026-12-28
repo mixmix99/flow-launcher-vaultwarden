@@ -1,6 +1,6 @@
 # Security design
 
-Status: **sign-in with 2FA and the encrypted account settings are implemented.** The encrypted cache, unlocking, search and copying are design only. Server behaviour was read from the source of Vaultwarden 1.38.0.
+Status: **sign-in with 2FA, the encrypted settings and cache, unlocking, search and copying are implemented.** Server behaviour was read from the source of Vaultwarden 1.38.0.
 
 ## Ground rules
 
@@ -8,7 +8,7 @@ Status: **sign-in with 2FA and the encrypted account settings are implemented.**
 2. **Read-only.** The plugin never creates, changes or deletes vault items.
 3. **No home-made algorithms.** Primitives come from .NET, plus a maintained library for Argon2id. Formats .NET does not offer directly (COSE, XAES-256-GCM) are composed from .NET primitives and must pass the official published test vectors.
 4. **Fail closed.** Unknown formats, failed integrity checks and unsupported algorithms are errors. Nothing falls back to something weaker.
-5. **Nothing secret in plain text on disk**, in logs, or in Flow's query box (Flow saves its query history).
+5. **Nothing secret in plain text on disk**, in logs, or in Flow's query box (Flow saves its query history). Item names are the one exception, see [Flow's history](#flows-history).
 
 ## Sign-in and 2FA
 
@@ -44,7 +44,7 @@ If an account only has unsupported methods, the plugin says so.
 
 ## Encrypted settings
 
-The complete account list (name, server, email, device ID) and the tokens are stored as DPAPI-protected data. Only harmless options, such as the lock timeout, stay readable. The master password is never stored. If the stored accounts cannot be read, for example under another Windows user, nothing is overwritten until the user resets them.
+The complete account list (name, server, email, device ID) and the tokens are stored as DPAPI-protected data. Only harmless options, such as the times for locking and clearing the clipboard, stay readable. The master password is never stored. If the stored accounts cannot be read, for example under another Windows user, nothing is overwritten until the user resets them.
 
 ## Encrypted cache
 
@@ -62,14 +62,25 @@ A copied cache file therefore needs both the Windows account and the master pass
 - Format version, account and server are authenticated, so files cannot be swapped between accounts.
 - A damaged or changed file is deleted and loaded again from the server. It is never partly used.
 - Decrypted items and the search index are never written to disk.
-- Signing out, removing an account, or a session the server revoked deletes the cache.
+- Removing an account, or a session the server revoked, deletes the cache. If the user key was replaced on the server, the vault is locked and loaded again with the master password. Only an answer from Vaultwarden itself counts, not an unreachable server or the error page of a proxy.
+- When an open vault is searched and its last check is older than 10 minutes, the plugin asks the server in the background whether it changed.
 
 ## In memory
 
-- Vault keys exist only while unlocked. They are cleared on lock, idle, sleep, Windows lock and exit.
+- Vault keys exist only while unlocked. They are cleared on lock, after 15 minutes without use (adjustable), at sleep, when Windows is locked, and on exit. Locking also wins against a synchronization that is still running.
 - Items stay encrypted. Name, username and address are decrypted for search; a password only at the moment it is copied.
-- Items marked for master password re-prompt ask again.
-- Copied secrets are excluded from Windows clipboard history and cloud sync, and cleared after a short time.
+- Items marked for master password re-prompt ask again before a secret is copied.
+- Passwords an organization hides from the user are not offered.
+- Copied secrets are excluded from Windows clipboard history and cloud sync, and cleared after 30 seconds (adjustable), unless something else was copied since.
+- Only `http` and `https` addresses can be opened, because other kinds could start programs.
+
+## Flow's history
+
+Flow Launcher writes the title, the second line and the typed search text of **every opened row** to `History.json` in its own settings folder, without encryption, and before the plugin is asked. A plugin cannot prevent this. Therefore:
+
+- No row contains a secret.
+- Item names, and the names of accounts and organizations, can end up there when a row is opened. Search would be useless without them.
+- User names are not shown in search rows unless the user turns that on. They are always visible in the menu of an item, which Flow does not record.
 
 ## What this cannot protect against
 
@@ -80,7 +91,7 @@ A copied cache file therefore needs both the Windows account and the master pass
 
 ## Must be true before the first release
 
-- All official password-login test vectors pass, for V1 and V2 accounts, including organization items.
-- Changed, truncated and swapped cache files are rejected in tests.
-- A test searches the settings and cache files for known plain values and finds none.
+- All official password-login test vectors pass, for V1 and V2 accounts, including organization items. *Done.*
+- Changed, truncated and swapped cache files are rejected in tests. *Done.*
+- A test searches the settings and cache files for known plain values and finds none. *Done.*
 - Sign-in was tried against a real Vaultwarden test server with each supported 2FA method. *Done for authenticator app and email codes (1.38.0); YubiKey is still open.*
