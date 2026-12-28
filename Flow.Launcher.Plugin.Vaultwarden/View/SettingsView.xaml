@@ -1,47 +1,138 @@
 <UserControl
     x:Class="Flow.Launcher.Plugin.Vaultwarden.View.SettingsView"
     xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
-    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+    Loaded="OnLoaded"
+    Unloaded="OnUnloaded">
 
+    <!-- Input controls carry no own Style, so the implicit styles of Flow's theme stay in place. The colors are Flow's own. -->
     <UserControl.Resources>
         <BooleanToVisibilityConverter x:Key="Visible" />
+        <Style x:Key="Section" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,20,0,8" />
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+        </Style>
+        <Style x:Key="Label" TargetType="TextBlock">
+            <Setter Property="FontSize" Value="14" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="Hint" TargetType="TextBlock">
+            <Setter Property="Margin" Value="0,2,0,0" />
+            <Setter Property="FontSize" Value="12" />
+            <Setter Property="Opacity" Value="0.7" />
+            <Setter Property="TextWrapping" Value="Wrap" />
+        </Style>
+        <Style x:Key="Card" TargetType="Border">
+            <Setter Property="Margin" Value="0,0,0,4" />
+            <Setter Property="Padding" Value="16,12" />
+            <Setter Property="Background" Value="{DynamicResource Color02B}" />
+            <Setter Property="BorderBrush" Value="{DynamicResource Color03B}" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="CornerRadius" Value="5" />
+        </Style>
     </UserControl.Resources>
 
-    <!-- Input controls carry no own Style, so the implicit styles of Flow's theme stay in place. -->
-    <StackPanel Margin="70,14,20,14">
-        <StackPanel Margin="0,0,0,12" Visibility="{Binding IsUnreadable, Converter={StaticResource Visible}}">
-            <TextBlock Text="The stored accounts cannot be read. They belong to another Windows user or are damaged." TextWrapping="Wrap" />
-            <Button Margin="0,8,0,0" Padding="12,4" HorizontalAlignment="Left" Click="OnResetClick" Content="Forget the stored accounts" />
-        </StackPanel>
+    <StackPanel Margin="52,0,20,20">
+        <DockPanel Margin="0,16,0,8">
+            <Button Padding="12,4" Click="OnAddClick" Content="Add account" DockPanel.Dock="Right" />
+            <TextBlock Margin="0" VerticalAlignment="Center" Style="{StaticResource Section}" Text="Accounts" />
+        </DockPanel>
 
-        <ItemsControl ItemsSource="{Binding Accounts}">
+        <Border Style="{StaticResource Card}" Visibility="{Binding IsUnreadable, Converter={StaticResource Visible}}">
+            <DockPanel>
+                <Button Margin="16,0,0,0" Padding="12,4" VerticalAlignment="Center" Click="OnResetClick" Content="Forget accounts" DockPanel.Dock="Right" />
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Label}" Text="The stored accounts cannot be read" />
+                    <TextBlock Style="{StaticResource Hint}" Text="They belong to another Windows user or are damaged. Forget them and sign in again." />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}" Visibility="{Binding IsEmpty, Converter={StaticResource Visible}}">
+            <StackPanel>
+                <TextBlock Style="{StaticResource Label}" Text="No account yet" />
+                <TextBlock Style="{StaticResource Hint}" Text="Add an account to search its vault with Flow. You can add several, also from different servers." />
+            </StackPanel>
+        </Border>
+
+        <ItemsControl Focusable="False" ItemsSource="{Binding Accounts}">
             <ItemsControl.ItemTemplate>
                 <DataTemplate>
-                    <DockPanel Margin="0,0,0,12">
-                        <Button Margin="8,0,0,0" Padding="12,4" VerticalAlignment="Center" Click="OnRemoveClick" Content="Remove" DockPanel.Dock="Right" />
-                        <Button Margin="8,0,0,0" Padding="12,4" VerticalAlignment="Center" Click="OnSignInClick" Content="Sign in again" DockPanel.Dock="Right" />
-                        <StackPanel>
-                            <TextBlock FontSize="14" Text="{Binding Name}" />
-                            <TextBlock Opacity="0.7" Text="{Binding Email}" />
-                            <TextBlock Opacity="0.7" Text="{Binding Server}" />
-                        </StackPanel>
-                    </DockPanel>
+                    <Border Style="{StaticResource Card}">
+                        <DockPanel>
+                            <Button Margin="8,0,0,0" Padding="12,4" VerticalAlignment="Center" Click="OnRemoveClick" Content="Remove" DockPanel.Dock="Right" />
+                            <Button Margin="16,0,0,0" Padding="12,4" VerticalAlignment="Center" Click="OnSignInClick" Content="Sign in again" DockPanel.Dock="Right" />
+                            <StackPanel>
+                                <TextBlock Style="{StaticResource Label}" Text="{Binding Account.Name}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" />
+                                <TextBlock Style="{StaticResource Hint}" Text="{Binding Details}" TextTrimming="CharacterEllipsis" TextWrapping="NoWrap" ToolTip="{Binding Details}" />
+                                <StackPanel Margin="0,4,0,0" Orientation="Horizontal">
+                                    <Ellipse Width="8" Height="8" Margin="0,1,6,0" VerticalAlignment="Center">
+                                        <Ellipse.Style>
+                                            <Style TargetType="Ellipse">
+                                                <Setter Property="Fill" Value="#878787" />
+                                                <Style.Triggers>
+                                                    <DataTrigger Binding="{Binding IsUnlocked}" Value="True">
+                                                        <Setter Property="Fill" Value="#3FA45B" />
+                                                    </DataTrigger>
+                                                    <DataTrigger Binding="{Binding IsSignedOut}" Value="True">
+                                                        <Setter Property="Fill" Value="#D9822B" />
+                                                    </DataTrigger>
+                                                </Style.Triggers>
+                                            </Style>
+                                        </Ellipse.Style>
+                                    </Ellipse>
+                                    <TextBlock FontSize="12" Text="{Binding Status}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </DockPanel>
+                    </Border>
                 </DataTemplate>
             </ItemsControl.ItemTemplate>
         </ItemsControl>
+        <TextBlock Style="{StaticResource Hint}" Text="Accounts are stored encrypted for your Windows user. Your master password is never stored." />
 
-        <Button Padding="12,4" HorizontalAlignment="Left" Click="OnAddClick" Content="Add account" />
-        <StackPanel Margin="0,16,0,0" Orientation="Horizontal">
-            <TextBlock VerticalAlignment="Center" Text="Lock the vaults after" />
-            <TextBox Width="60" Margin="8,0" LostFocus="OnSettingLostFocus" Text="{Binding Settings.LockAfterMinutes, UpdateSourceTrigger=PropertyChanged}" ToolTip="1 to 720. Vaults are also locked when Windows is locked, at sleep and when Flow closes." />
-            <TextBlock VerticalAlignment="Center" Text="minutes without use" />
-        </StackPanel>
-        <StackPanel Margin="0,8,0,0" Orientation="Horizontal">
-            <TextBlock VerticalAlignment="Center" Text="Clear copied values after" />
-            <TextBox Width="60" Margin="8,0" LostFocus="OnSettingLostFocus" Text="{Binding Settings.ClearClipboardSeconds, UpdateSourceTrigger=PropertyChanged}" ToolTip="5 to 300" />
-            <TextBlock VerticalAlignment="Center" Text="seconds" />
-        </StackPanel>
-        <CheckBox Margin="0,8,0,0" Click="OnSettingLostFocus" Content="Show user names in search results (Flow keeps the text of opened results in its history, unencrypted)" IsChecked="{Binding Settings.ShowUserNames}" />
-        <TextBlock Margin="0,12,0,0" Opacity="0.7" Text="Accounts are stored encrypted for your Windows user. Your master password is never stored." TextWrapping="Wrap" />
+        <TextBlock Style="{StaticResource Section}" Text="Security" />
+        <Border Style="{StaticResource Card}">
+            <DockPanel>
+                <ComboBox x:Name="LockTime" Width="140" Margin="16,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Lock vaults after" DisplayMemberPath="Name" DockPanel.Dock="Right" ItemsSource="{Binding LockTimes}" SelectedValue="{Binding Settings.LockAfterMinutes}" SelectedValuePath="Value" SelectionChanged="OnSettingChanged" />
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Label}" Text="Lock vaults when not used for" />
+                    <TextBlock Style="{StaticResource Hint}" Text="They also lock at sleep, when Windows is locked and when Flow closes." />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+        <Border Style="{StaticResource Card}">
+            <DockPanel>
+                <ComboBox x:Name="ClipboardTime" Width="140" Margin="16,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Clear copied values after" DisplayMemberPath="Name" DockPanel.Dock="Right" ItemsSource="{Binding ClipboardTimes}" SelectedValue="{Binding Settings.ClearClipboardSeconds}" SelectedValuePath="Value" SelectionChanged="OnSettingChanged" />
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Label}" Text="Clear copied values after" />
+                    <TextBlock Style="{StaticResource Hint}" Text="Removes the value from the clipboard if it is still there." />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <TextBlock Style="{StaticResource Section}" Text="Search" />
+        <Border Style="{StaticResource Card}">
+            <DockPanel>
+                <CheckBox x:Name="UserNames" MinWidth="0" Margin="16,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Show user names in results" Click="OnSettingChanged" DockPanel.Dock="Right" IsChecked="{Binding Settings.ShowUserNames}" />
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Label}" Text="Show user names in results" />
+                    <TextBlock Style="{StaticResource Hint}" Text="Flow keeps the text of opened results in its history, unencrypted. User names would then be stored there too." />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <TextBlock Style="{StaticResource Section}" Text="Keys on a result" />
+        <Border Style="{StaticResource Card}">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="110" />
+                    <ColumnDefinition Width="*" />
+                </Grid.ColumnDefinitions>
+                <TextBlock LineHeight="22" Text="Enter&#x0a;Ctrl+Enter&#x0a;Alt+Enter&#x0a;Shift+Enter" />
+                <TextBlock Grid.Column="1" LineHeight="22" Opacity="0.7" Text="Copy the password&#x0a;Copy the user name&#x0a;Copy the one-time code&#x0a;Show everything else: websites, fields, notes and files" />
+            </Grid>
+        </Border>
     </StackPanel>
 </UserControl>

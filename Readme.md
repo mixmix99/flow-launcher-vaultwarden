@@ -2,11 +2,19 @@
 
 An unofficial [Flow Launcher](https://www.flowlauncher.com) plugin to search your own [Vaultwarden](https://github.com/dani-garcia/vaultwarden) vaults. Keyword: `vw`.
 
-> **Under development.** There is no release yet.
+## Install
+
+The plugin is not in Flow's plugin store yet. Type this into Flow's search bar:
+
+```
+pm install https://github.com/mixmix99/flow-launcher-vaultwarden/releases/latest/download/Flow.Launcher.Plugin.Vaultwarden.zip
+```
+
+Flow then asks to install a plugin "by Unknown Author". It shows that for every install from an address. To update, run the same line again.
 
 ## Use
 
-1. Open the plugin settings in Flow and sign in to your server. Codes from an authenticator app, by email or from a YubiKey are supported.
+1. Open **Settings → Plugins → Vaultwarden** in Flow, click **Add account** and sign in to your server. Codes from an authenticator app, by email or from a YubiKey are supported.
 2. Type `vw` and a search text. It is looked for in names, user names, websites and notes.
 
 | Key | On an item |
@@ -16,7 +24,7 @@ An unofficial [Flow Launcher](https://www.flowlauncher.com) plugin to search you
 | Alt+Enter | copy the one-time code |
 | Menu (Shift+Enter or right arrow) | all fields, open the website, save files |
 
-`vw lock` locks all vaults, `vw sync` loads changes. Vaults lock on their own after 15 minutes without use, at sleep, and when Windows is locked. Copied values are removed from the clipboard after 30 seconds.
+`vw lock` locks all vaults, `vw sync` loads changes. Vaults lock on their own after 15 minutes without use, at sleep, and when Windows is locked. Copied values are removed from the clipboard after 30 seconds. Both times can be changed in the settings.
 
 **Good to know:** Flow keeps the text of every opened result in its own history, unencrypted. This includes the names of items and their website, but never passwords. User names are therefore hidden in search results unless you turn them on.
 
@@ -40,6 +48,11 @@ dotnet test Vaultwarden.sln
 ```
 
 The live tests are skipped unless a disposable test server runs on this computer, see [AGENTS.md](AGENTS.md).
+
+## License
+
+Free to use for everyone, privately and at work. Selling it, or publishing copies, modified versions or forks, is not allowed. See [LICENSE](LICENSE).
+The included libraries keep their own licenses, see [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
 
 ## Not affiliated
 

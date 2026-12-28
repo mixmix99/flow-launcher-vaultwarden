@@ -37,18 +37,24 @@ namespace Flow.Launcher.Plugin.Vaultwarden.View
         #region Event handlers
 
         /// <summary>
-        ///     Saves changed settings.
-        /// </summary>
-        /// <param name="sender">The box.</param>
-        /// <param name="e">The event arguments.</param>
-        private void OnSettingLostFocus(object sender, RoutedEventArgs e) => _viewModel.Save();
-
-        /// <summary>
         ///     Adds an account.
         /// </summary>
         /// <param name="sender">The button.</param>
         /// <param name="e">The event arguments.</param>
         private void OnAddClick(object sender, RoutedEventArgs e) => SignIn(null);
+
+        /// <summary>
+        ///     Shows the current state and follows it while the panel is visible.
+        /// </summary>
+        /// <param name="sender">The panel.</param>
+        /// <param name="e">The event arguments.</param>
+        private void OnLoaded(object sender, RoutedEventArgs e)
+        {
+            // Flow can load a panel twice without unloading it.
+            _viewModel.Vaults.Changed -= OnVaultsChanged;
+            _viewModel.Vaults.Changed += OnVaultsChanged;
+            _viewModel.Refresh();
+        }
 
         /// <summary>
         ///     Removes an account after a question.
@@ -57,7 +63,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.View
         /// <param name="e">The event arguments.</param>
         private void OnRemoveClick(object sender, RoutedEventArgs e)
         {
-            if ((sender as FrameworkElement)?.DataContext is not VaultAccount account) return;
+            if ((sender as FrameworkElement)?.DataContext is not SettingsViewModel.AccountRow { Account: var account }) return;
             if (Confirm($"Remove \"{account.Name}\" from this computer? The vault on the server is not changed.")) Run(() => _viewModel.Remove(account));
         }
 
@@ -72,11 +78,32 @@ namespace Flow.Launcher.Plugin.Vaultwarden.View
         }
 
         /// <summary>
+        ///     Saves changed settings.
+        /// </summary>
+        /// <param name="sender">The control.</param>
+        /// <param name="e">The event arguments.</param>
+        private void OnSettingChanged(object sender, RoutedEventArgs e) => _viewModel.Save();
+
+        /// <summary>
         ///     Signs in to an account again.
         /// </summary>
         /// <param name="sender">The button.</param>
         /// <param name="e">The event arguments.</param>
-        private void OnSignInClick(object sender, RoutedEventArgs e) => SignIn((sender as FrameworkElement)?.DataContext as VaultAccount);
+        private void OnSignInClick(object sender, RoutedEventArgs e) => SignIn(((sender as FrameworkElement)?.DataContext as SettingsViewModel.AccountRow)?.Account);
+
+        /// <summary>
+        ///     Stops following the vaults, so they do not keep the panel in memory.
+        /// </summary>
+        /// <param name="sender">The panel.</param>
+        /// <param name="e">The event arguments.</param>
+        private void OnUnloaded(object sender, RoutedEventArgs e) => _viewModel.Vaults.Changed -= OnVaultsChanged;
+
+        /// <summary>
+        ///     Updates the state of the accounts after a vault was locked or unlocked, which can happen on any thread.
+        /// </summary>
+        /// <param name="sender">The vaults.</param>
+        /// <param name="e">The event arguments.</param>
+        private void OnVaultsChanged(object? sender, EventArgs e) => Dispatcher.InvokeAsync(_viewModel.Refresh);
 
         #endregion
 
