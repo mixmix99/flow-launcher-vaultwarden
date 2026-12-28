@@ -9,17 +9,66 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
     /// </summary>
     public sealed class SettingsViewModel : BaseModel
     {
+        #region Nested Records
+
+        /// <summary>
+        ///     An account with its current state.
+        /// </summary>
+        /// <param name="Account">The account.</param>
+        /// <param name="IsUnlocked">Whether its vault is open.</param>
+        public sealed record AccountRow(VaultAccount Account, bool IsUnlocked)
+        {
+            /// <summary>
+            ///     The email address and the server.
+            /// </summary>
+            public string Details => $"{Account.Email} · {Account.Server.Authority}{Account.Server.AbsolutePath.TrimEnd('/')}";
+
+            /// <summary>
+            ///     Whether the session has ended, so the user has to sign in again.
+            /// </summary>
+            public bool IsSignedOut => Account.RefreshToken.Length == 0;
+
+            /// <summary>
+            ///     The state in words.
+            /// </summary>
+            public string Status => IsSignedOut ? "Signed out, sign in again" : IsUnlocked ? "Unlocked" : "Locked";
+        }
+
+        /// <summary>
+        ///     A time to choose.
+        /// </summary>
+        /// <param name="Value">The minutes or seconds.</param>
+        /// <param name="Name">The text.</param>
+        public sealed record TimeOption(int Value, string Name);
+
+        #endregion
+
         #region Public Properties
 
         /// <summary>
         ///     The accounts.
         /// </summary>
-        public IReadOnlyList<VaultAccount> Accounts { get; private set; } = [];
+        public IReadOnlyList<AccountRow> Accounts { get; private set; } = [];
+
+        /// <summary>
+        ///     The times after which copied values can be cleared.
+        /// </summary>
+        public IReadOnlyList<TimeOption> ClipboardTimes { get; }
+
+        /// <summary>
+        ///     Whether there is no account yet.
+        /// </summary>
+        public bool IsEmpty { get; private set; }
 
         /// <summary>
         ///     Whether the stored accounts cannot be read.
         /// </summary>
         public bool IsUnreadable { get; private set; }
+
+        /// <summary>
+        ///     The times after which the vaults can be locked.
+        /// </summary>
+        public IReadOnlyList<TimeOption> LockTimes { get; }
 
         /// <summary>
         ///     The settings.
@@ -45,6 +94,11 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
         /// </summary>
         private readonly Action _save;
 
+        /// <summary>
+        ///     The values that are already saved.
+        /// </summary>
+        private (int Lock, int Clipboard, bool UserNames) _saved;
+
         #endregion
 
         #region Constructors + Dispose
@@ -62,6 +116,13 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
             Vaults = vaults;
             Settings = settings;
             _save = save;
+
+            // Values outside the limits would not be used as shown.
+            settings.LockAfterMinutes = (int)settings.GetLockTime().TotalMinutes;
+            settings.ClearClipboardSeconds = (int)settings.GetClipboardTime().TotalSeconds;
+            LockTimes = CreateOptions(settings.LockAfterMinutes, "minute", 1, 5, 15, 30, 60, 240);
+            ClipboardTimes = CreateOptions(settings.ClearClipboardSeconds, "second", 10, 20, 30, 60, 120);
+            _saved = GetValues();
             Refresh();
         }
 
@@ -77,7 +138,8 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
         public void Refresh()
         {
             IsUnreadable = !Store.TryLoad(out var accounts);
-            Accounts = accounts;
+            IsEmpty = !IsUnreadable && accounts is not { Count: > 0 };
+            Accounts = accounts.ConvertAll(account => new AccountRow(account, Vaults.Find(account.Id) is not null));
             OnPropertyChanged(string.Empty);
         }
 
@@ -113,9 +175,43 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
         #region Save
 
         /// <summary>
-        ///     Saves the settings.
+        ///     Saves the settings if they were changed.
         /// </summary>
-        public void Save() => _save();
+        public void Save()
+        {
+            if (_saved == GetValues()) return;
+
+            _saved = GetValues();
+            _save();
+        }
+
+        #endregion
+
+        #endregion
+
+        #region Private Methods
+
+        #region CreateOptions
+
+        /// <summary>
+        ///     Builds the times to choose from. The current time is always one of them.
+        /// </summary>
+        /// <param name="current">The current time.</param>
+        /// <param name="unit">The unit in singular.</param>
+        /// <param name="values">The usual times.</param>
+        /// <returns>The times in ascending order.</returns>
+        private static List<TimeOption> CreateOptions(int current, string unit, params int[] values) =>
+            values.Append(current).Distinct().Order().Select(value => new TimeOption(value, value == 1 ? $"1 {unit}" : $"{value} {unit}s")).ToList();
+
+        #endregion
+
+        #region GetValues
+
+        /// <summary>
+        ///     Reads the values the panel can change.
+        /// </summary>
+        /// <returns>The values.</returns>
+        private (int Lock, int Clipboard, bool UserNames) GetValues() => (Settings.LockAfterMinutes, Settings.ClearClipboardSeconds, Settings.ShowUserNames);
 
         #endregion
 

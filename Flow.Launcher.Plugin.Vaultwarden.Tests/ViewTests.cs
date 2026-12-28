@@ -1,4 +1,5 @@
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Media;
 using Flow.Launcher.Plugin.Vaultwarden.Core.Accounts;
 using Flow.Launcher.Plugin.Vaultwarden.Core.Vault;
@@ -30,9 +31,20 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests
                 var store = new AccountStore(() => stored, value => stored = value);
                 store.Save(new VaultAccount { Name = "Test", Server = new Uri("https://vault.example.com/"), Email = "user@example.com" });
 
-                var panel = new SettingsView(new SettingsViewModel(store, new VaultService(store, "unused"), new Settings(), () => { }));
-                panel.Measure(new Size(800, 600));
+                var settings = new Settings { LockAfterMinutes = 7 };
+                var saves = 0;
+                var panel = new SettingsView(new SettingsViewModel(store, new VaultService(store, "unused"), settings, () => saves++));
+                panel.Measure(new Size(800, 1000));
+                panel.Arrange(new Rect(0, 0, 800, 1000));
                 Assert.True(panel.DesiredSize.Height > 0);
+
+                // Showing the panel changes nothing, choosing a time saves it at once.
+                var lockTime = (ComboBox)panel.FindName("LockTime");
+                Assert.Equal(7, lockTime.SelectedValue);
+                Assert.Equal(0, saves);
+                lockTime.SelectedValue = 30;
+                Assert.Equal(30, settings.LockAfterMinutes);
+                Assert.Equal(1, saves);
 
                 var window = new SignInWindow(new SignInViewModel(store));
                 window.Measure(new Size(460, 600));

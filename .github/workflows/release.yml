@@ -84,7 +84,7 @@ jobs:
           $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path $env:PACKAGE_PATH))
           try {
             $names = $zip.Entries.FullName
-            foreach ($required in @('plugin.json', "$env:PLUGIN_NAME.dll", 'Images/icon.png')) {
+            foreach ($required in @('plugin.json', "$env:PLUGIN_NAME.dll", 'Images/icon.png', 'LICENSE.txt', 'THIRD-PARTY-NOTICES.txt')) {
               if ($names -notcontains $required -and $names -notcontains $required.Replace('/', '\')) { throw "Missing in package: $required" }
             }
             $entry = $zip.GetEntry('plugin.json')
