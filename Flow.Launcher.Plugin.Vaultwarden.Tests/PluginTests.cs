@@ -127,6 +127,8 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests
                 var menu = search.BuildMenu((VaultSearch.Entry)Find("git")[0].ContextData);
                 Assert.Equal(["Copy Username", "Copy Password", "Copy One-time code", "Open website", "Copy Website", "Copy Hidden field", "Copy Text field", "Copy Notes", "Save file Unnamed file"], menu.OrderByDescending(row => row.Score).Select(row => row.Title));
                 Assert.Equal("octocat", menu[0].SubTitle);
+                Assert.Equal(menu.Count, menu.Select(row => row.Glyph?.Glyph).Distinct().Count());
+                Assert.DoesNotContain(menu, row => row.Glyph is null);
                 foreach (var row in menu.Concat(Find("")))
                     Assert.DoesNotContain("-plain", string.Join('|', row.Title, row.SubTitle, row.CopyText, row.AutoCompleteText, row.TitleToolTip, row.SubTitleToolTip).Replace("text-plain", string.Empty).Replace("https://github.example/login?token=secret-plain", string.Empty));
             }

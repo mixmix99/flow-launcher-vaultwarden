@@ -72,11 +72,11 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Results
             foreach (var field in vault.GetFields(item))
             {
                 var value = field.IsSecret ? "••••••••" : ReadVisible(vault, item, field);
-                if (field.IsWebsite && VaultActions.IsWebsite(value, out _)) rows.Add(CreateRow("Open website", value, _ => actions.OpenWebsite(value)));
-                rows.Add(CreateRow($"Copy {field.Label}", value, _ => actions.Copy(account, item, field)));
+                if (field.IsWebsite && VaultActions.IsWebsite(value, out _)) rows.Add(CreateRow("Open website", value, _ => actions.OpenWebsite(value), glyph: MenuIcons.OpenWebsite));
+                rows.Add(CreateRow($"Copy {field.Label}", value, _ => actions.Copy(account, item, field), glyph: MenuIcons.ForField(field)));
             }
 
-            foreach (var file in vault.GetFiles(item)) rows.Add(CreateRow($"Save file {file.Name}", file.Size, _ => actions.SaveFile(account, item, file)));
+            foreach (var file in vault.GetFiles(item)) rows.Add(CreateRow($"Save file {file.Name}", file.Size, _ => actions.SaveFile(account, item, file), glyph: MenuIcons.File));
 
             for (var index = 0; index < rows.Count; index++) rows[index].Score = rows.Count - index;
             return rows;
@@ -150,12 +150,14 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Results
         /// <param name="subTitle">The second line.</param>
         /// <param name="action">What it does.</param>
         /// <param name="score">The score.</param>
+        /// <param name="glyph">The icon, or null for the one of the plugin.</param>
         /// <returns>The row.</returns>
-        private Result CreateRow(string title, string subTitle, Action<ActionContext> action, int score = 0) => new()
+        private Result CreateRow(string title, string subTitle, Action<ActionContext> action, int score = 0, GlyphInfo? glyph = null) => new()
         {
             Title = title,
             SubTitle = subTitle,
             IcoPath = iconPath,
+            Glyph = glyph,
             Score = score,
             Action = context =>
             {
