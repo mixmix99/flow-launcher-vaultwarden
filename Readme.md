@@ -2,7 +2,7 @@
 
 An unofficial [Flow Launcher](https://www.flowlauncher.com) plugin to search your own [Vaultwarden](https://github.com/dani-garcia/vaultwarden) vaults. Keyword: `vw`.
 
-> **Under development.** The plugin loads in Flow, but it cannot sign in or read a vault yet.
+> **Under development.** You can add accounts and sign in, with codes from an authenticator app, by email or from a YubiKey. Reading and searching the vault does not work yet.
 
 ## Goals
 
@@ -22,6 +22,8 @@ Needs the .NET 9 SDK on Windows.
 .\Scripts\Build.ps1
 dotnet test Vaultwarden.sln
 ```
+
+The live sign-in tests are skipped unless a disposable test server runs on this computer, see [AGENTS.md](AGENTS.md).
 
 ## Not affiliated
 
