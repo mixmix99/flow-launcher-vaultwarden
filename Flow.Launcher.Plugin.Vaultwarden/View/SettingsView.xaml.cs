@@ -37,6 +37,13 @@ namespace Flow.Launcher.Plugin.Vaultwarden.View
         #region Event handlers
 
         /// <summary>
+        ///     Saves changed settings.
+        /// </summary>
+        /// <param name="sender">The box.</param>
+        /// <param name="e">The event arguments.</param>
+        private void OnSettingLostFocus(object sender, RoutedEventArgs e) => _viewModel.Save();
+
+        /// <summary>
         ///     Adds an account.
         /// </summary>
         /// <param name="sender">The button.</param>
@@ -51,7 +58,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.View
         private void OnRemoveClick(object sender, RoutedEventArgs e)
         {
             if ((sender as FrameworkElement)?.DataContext is not VaultAccount account) return;
-            if (Confirm($"Remove \"{account.Name}\" from this computer? The vault on the server is not changed.")) _viewModel.Remove(account);
+            if (Confirm($"Remove \"{account.Name}\" from this computer? The vault on the server is not changed.")) Run(() => _viewModel.Remove(account));
         }
 
         /// <summary>
@@ -61,7 +68,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.View
         /// <param name="e">The event arguments.</param>
         private void OnResetClick(object sender, RoutedEventArgs e)
         {
-            if (Confirm("Forget all stored accounts? You then have to sign in again. The vaults on the servers are not changed.")) _viewModel.Reset();
+            if (Confirm("Forget all stored accounts? You then have to sign in again. The vaults on the servers are not changed.")) Run(_viewModel.Reset);
         }
 
         /// <summary>
@@ -87,6 +94,27 @@ namespace Flow.Launcher.Plugin.Vaultwarden.View
 
         #endregion
 
+        #region Run
+
+        /// <summary>
+        ///     Removes something and tells the user if encrypted files are left.
+        /// </summary>
+        /// <param name="action">The action.</param>
+        private void Run(Action action)
+        {
+            try
+            {
+                action();
+            }
+            catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException)
+            {
+                _viewModel.Refresh();
+                MessageBox.Show("The encrypted vault file is in use and could not be deleted. You can delete it yourself in the folder %LOCALAPPDATA%\\Flow.Launcher.Plugin.Vaultwarden.", "Vaultwarden", MessageBoxButton.OK, MessageBoxImage.Warning);
+            }
+        }
+
+        #endregion
+
         #region SignIn
 
         /// <summary>
@@ -95,7 +123,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.View
         /// <param name="account">The account to sign in again, or null for a new one.</param>
         private void SignIn(VaultAccount? account)
         {
-            new SignInWindow(new SignInViewModel(_viewModel.Store, account)) { Owner = Window.GetWindow(this) }.ShowDialog();
+            new SignInWindow(new SignInViewModel(_viewModel.Store, account, null, _viewModel.Vaults)) { Owner = Window.GetWindow(this) }.ShowDialog();
             _viewModel.Refresh();
         }
 

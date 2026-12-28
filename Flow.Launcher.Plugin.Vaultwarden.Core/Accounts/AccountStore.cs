@@ -103,6 +103,31 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Accounts
 
         #endregion
 
+        #region ReplaceToken
+
+        /// <summary>
+        ///     Replaces the session token of an account, if the account still has the expected one.
+        /// </summary>
+        /// <param name="id">The local id.</param>
+        /// <param name="expected">The token to replace.</param>
+        /// <param name="refreshToken">The new token. Empty means that a new sign-in is needed.</param>
+        /// <returns>False if the account was removed or signed in again in the meantime.</returns>
+        public bool ReplaceToken(Guid id, string expected, string refreshToken)
+        {
+            var isReplaced = false;
+            Change(accounts =>
+            {
+                var index = accounts.FindIndex(account => account.Id == id && account.RefreshToken == expected);
+                if (index < 0) return;
+
+                accounts[index] = accounts[index].WithToken(refreshToken);
+                isReplaced = true;
+            });
+            return isReplaced;
+        }
+
+        #endregion
+
         #endregion
 
         #region Private Methods

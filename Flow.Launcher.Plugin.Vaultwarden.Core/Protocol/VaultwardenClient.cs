@@ -1,5 +1,7 @@
 using System.Net;
+using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Text;
 using System.Text.Json;
 using Flow.Launcher.Plugin.Vaultwarden.Core.Security;
 
@@ -36,6 +38,16 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Protocol
         ///     The largest accepted answer of the endpoints used here.
         /// </summary>
         private const int MaxAnswerBytes = 1024 * 1024;
+
+        /// <summary>
+        ///     The largest accepted vault or file.
+        /// </summary>
+        private const int MaxVaultBytes = 256 * 1024 * 1024;
+
+        /// <summary>
+        ///     How long loading a vault or file may take.
+        /// </summary>
+        private static readonly TimeSpan VaultTimeout = TimeSpan.FromMinutes(5);
 
         #endregion
 
@@ -81,6 +93,43 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Protocol
 
         #region Public Methods
 
+        #region GetFileAsync
+
+        /// <summary>
+        ///     Loads a file of an item, still encrypted. The server first gives an address that is valid for a short time.
+        /// </summary>
+        /// <param name="accessToken">The access token.</param>
+        /// <param name="itemId">The id of the item.</param>
+        /// <param name="fileId">The id of the file.</param>
+        /// <param name="token">The cancellation token.</param>
+        /// <returns>The encrypted file.</returns>
+        public async Task<byte[]> GetFileAsync(string accessToken, string itemId, string fileId, CancellationToken token)
+        {
+            var (item, file) = (Uri.EscapeDataString(itemId), Uri.EscapeDataString(fileId));
+            var answer = await GetAsync($"api/ciphers/{item}/attachment/{file}", accessToken, MaxAnswerBytes, token);
+            string? text;
+            try
+            {
+                using var json = JsonDocument.Parse(answer);
+                text = GetText(json.RootElement, "url");
+            }
+            catch (JsonException)
+            {
+                throw new VaultException(VaultError.UnexpectedAnswer);
+            }
+
+            if (!Uri.TryCreate(text, UriKind.Absolute, out var address)) throw new VaultException(VaultError.UnexpectedAnswer);
+
+            // The server may know itself under another name. Its own files are always loaded from the address the user signed in to.
+            var path = $"attachments/{item}/{file}";
+            if (address.AbsolutePath.EndsWith("/" + path, StringComparison.Ordinal)) return await GetAsync(path + address.Query, null, MaxVaultBytes, token);
+
+            // Otherwise the file is in an object storage. The access token is never sent there.
+            return address.Scheme == Uri.UriSchemeHttps ? await GetAsync(address.AbsoluteUri, null, MaxVaultBytes, token) : throw new VaultException(VaultError.UnexpectedAnswer);
+        }
+
+        #endregion
+
         #region GetKdfSettingsAsync
 
         /// <summary>
@@ -101,6 +150,34 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Protocol
             var settings = new KdfSettings((KdfType)type, iterations, GetInt(root, "kdfMemory"), GetInt(root, "kdfParallelism"));
             return settings.IsAcceptable() ? settings : throw new VaultException(VaultError.UnexpectedAnswer);
         }
+
+        #endregion
+
+        #region GetRevisionAsync
+
+        /// <summary>
+        ///     Asks when the vault changed last.
+        /// </summary>
+        /// <param name="accessToken">The access token.</param>
+        /// <param name="token">The cancellation token.</param>
+        /// <returns>The time in milliseconds.</returns>
+        public async Task<long> GetRevisionAsync(string accessToken, CancellationToken token)
+        {
+            var answer = await GetAsync("api/accounts/revision-date", accessToken, 100, token);
+            return long.TryParse(Encoding.UTF8.GetString(answer), out var revision) ? revision : throw new VaultException(VaultError.UnexpectedAnswer);
+        }
+
+        #endregion
+
+        #region GetVaultAsync
+
+        /// <summary>
+        ///     Loads the complete vault, still encrypted.
+        /// </summary>
+        /// <param name="accessToken">The access token.</param>
+        /// <param name="token">The cancellation token.</param>
+        /// <returns>The answer.</returns>
+        public Task<byte[]> GetVaultAsync(string accessToken, CancellationToken token) => GetAsync("api/sync?excludeDomains=true", accessToken, MaxVaultBytes, token);
 
         #endregion
 
@@ -168,7 +245,16 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Protocol
             using var response = await SendAsync("identity/connect/token", new FormUrlEncodedContent(fields), token);
             if (response.IsSuccessStatusCode) return await ReadTokensAsync(response, token);
 
-            throw Failure(response, response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized ? VaultError.SessionEnded : VaultError.UnexpectedAnswer);
+            if (response.StatusCode is not (HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized)) throw Failure(response, VaultError.UnexpectedAnswer);
+
+            // Only an answer that Vaultwarden itself sends ends the session, because that deletes the cached vault.
+            using var json = await ReadJsonAsync(response, token);
+            throw new VaultException(GetText(json.RootElement, "error") switch
+            {
+                "invalid_grant" => VaultError.SessionEnded,
+                "invalid_client_version" or "version_header_missing" => VaultError.ClientOutdated,
+                _ => VaultError.UnexpectedAnswer
+            });
         }
 
         #endregion
@@ -209,6 +295,52 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Protocol
             HttpStatusCode.BadGateway or HttpStatusCode.ServiceUnavailable or HttpStatusCode.GatewayTimeout => VaultError.Unreachable,
             _ => fallback
         });
+
+        #endregion
+
+        #region GetAsync
+
+        /// <summary>
+        ///     Loads an answer.
+        /// </summary>
+        /// <param name="path">The path below the server address, or a complete address.</param>
+        /// <param name="accessToken">The access token, or null to send none.</param>
+        /// <param name="maxBytes">The largest accepted size.</param>
+        /// <param name="token">The cancellation token.</param>
+        /// <returns>The answer.</returns>
+        private async Task<byte[]> GetAsync(string path, string? accessToken, int maxBytes, CancellationToken token)
+        {
+            using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
+            limit.CancelAfter(VaultTimeout);
+            try
+            {
+                using var request = new HttpRequestMessage(HttpMethod.Get, path);
+                if (accessToken is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+                using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
+                if (!response.IsSuccessStatusCode) throw Failure(response, VaultError.UnexpectedAnswer);
+
+                await using var stream = await response.Content.ReadAsStreamAsync(limit.Token);
+                using var content = new MemoryStream();
+                var buffer = new byte[81920];
+                int count;
+                while ((count = await stream.ReadAsync(buffer, limit.Token)) > 0)
+                {
+                    if (content.Length + count > maxBytes) throw new VaultException(VaultError.UnexpectedAnswer);
+                    content.Write(buffer, 0, count);
+                }
+
+                return content.ToArray();
+            }
+            catch (Exception exception) when (exception is HttpRequestException or IOException || (exception is OperationCanceledException && !token.IsCancellationRequested))
+            {
+                throw new VaultException(VaultError.Unreachable, exception);
+            }
+            catch (FormatException)
+            {
+                // The access token cannot be sent. The message would quote it.
+                throw new VaultException(VaultError.UnexpectedAnswer);
+            }
+        }
 
         #endregion
 

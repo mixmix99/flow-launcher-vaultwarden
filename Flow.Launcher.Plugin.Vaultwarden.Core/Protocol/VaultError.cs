@@ -16,6 +16,11 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Protocol
         WrongCredentials,
 
         /// <summary>
+        ///     The master password does not open the vault.
+        /// </summary>
+        WrongPassword,
+
+        /// <summary>
         ///     The 2FA code is wrong, expired or already used.
         /// </summary>
         WrongCode,

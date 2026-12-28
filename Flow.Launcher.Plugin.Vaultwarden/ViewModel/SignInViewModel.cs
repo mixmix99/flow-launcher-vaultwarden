@@ -2,6 +2,7 @@ using System.Security.Cryptography;
 using Flow.Launcher.Plugin.Vaultwarden.Core.Accounts;
 using Flow.Launcher.Plugin.Vaultwarden.Core.Protocol;
 using Flow.Launcher.Plugin.Vaultwarden.Core.SignIn;
+using Flow.Launcher.Plugin.Vaultwarden.Core.Vault;
 
 namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
 {
@@ -121,6 +122,16 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
         /// </summary>
         private Uri? _serverAddress;
 
+        /// <summary>
+        ///     How often the vaults were locked when the current step started. A lock in the meantime keeps the new vault closed.
+        /// </summary>
+        private int _lockCount;
+
+        /// <summary>
+        ///     The vaults, to open the new one right away. Null leaves it locked.
+        /// </summary>
+        private readonly VaultService? _vaults;
+
         #endregion
 
         #region Constructors + Dispose
@@ -131,8 +142,10 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
         /// <param name="store">The account storage.</param>
         /// <param name="existing">The account to sign in again, or null for a new one.</param>
         /// <param name="createClient">Creates the client of a server; null uses the real one.</param>
-        public SignInViewModel(AccountStore store, VaultAccount? existing = null, Func<Uri, VaultwardenClient>? createClient = null)
+        /// <param name="vaults">The vaults, to open the new one right away; null leaves it locked.</param>
+        public SignInViewModel(AccountStore store, VaultAccount? existing = null, Func<Uri, VaultwardenClient>? createClient = null, VaultService? vaults = null)
         {
+            _vaults = vaults;
             _store = store;
             _existing = existing;
             _createClient = createClient ?? (server => new VaultwardenClient(server));
@@ -152,6 +165,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
             _cancellation.Cancel();
             _cancellation.Dispose();
             _client?.Dispose();
+            _session?.Dispose();
             _session = null;
         }
 
@@ -196,8 +210,11 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
                 _client?.Dispose();
                 _client = _createClient(server);
                 _serverAddress = server;
+                _session?.Dispose();
+                _session = null;
+                _lockCount = _vaults?.LockCount ?? 0;
                 _session = await SignInSession.StartAsync(_client, Email, password, _deviceId, token);
-                HandleResult(_session.Result);
+                await HandleResultAsync(_session, token);
             });
 
             CryptographicOperations.ZeroMemory(password);
@@ -218,8 +235,9 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
 
             return RunAsync("Checking the code…", async token =>
             {
+                _lockCount = _vaults?.LockCount ?? 0;
                 await session.SubmitCodeAsync(SelectedMethod, code, token);
-                HandleResult(session.Result);
+                await HandleResultAsync(session, token);
             });
         }
 
@@ -229,18 +247,19 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
 
         #region Private Methods
 
-        #region HandleResult
+        #region HandleResultAsync
 
         /// <summary>
         ///     Stores the account, or shows the 2FA step.
         /// </summary>
-        /// <param name="result">The answer of the server.</param>
-        private void HandleResult(LoginResult result)
+        /// <param name="session">The sign-in.</param>
+        /// <param name="token">The cancellation token.</param>
+        private async Task HandleResultAsync(SignInSession session, CancellationToken token)
         {
-            if (result is LoginResult.Success success)
+            if (session.Result is LoginResult.Success success)
             {
                 var email = Email.Trim().ToLowerInvariant();
-                _store.Save(new VaultAccount
+                var account = new VaultAccount
                 {
                     Id = _existing?.Id ?? Guid.NewGuid(),
                     DeviceId = _deviceId,
@@ -248,13 +267,15 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
                     Server = _serverAddress!,
                     Email = email,
                     RefreshToken = success.Tokens.RefreshToken
-                });
+                };
+                _store.Save(account);
+                await OpenVaultAsync(account, session, success.Tokens, token);
                 Status = "Signed in.";
                 Completed?.Invoke(this, EventArgs.Empty);
                 return;
             }
 
-            var methods = ((LoginResult.TwoFactorRequired)result).Methods;
+            var methods = ((LoginResult.TwoFactorRequired)session.Result).Methods;
             if (methods is not { Count: > 0 })
             {
                 Status = "This account only has 2FA methods the plugin does not support yet. Add an authenticator app or email codes in the web vault.";
@@ -265,6 +286,33 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
             SelectedMethod = methods[0];
             IsTwoFactorStep = true;
             Status = "Enter your 2FA code.";
+        }
+
+        #endregion
+
+        #region OpenVaultAsync
+
+        /// <summary>
+        ///     Loads the vault. If that fails, the account stays signed in and the vault can be unlocked later.
+        /// </summary>
+        /// <param name="account">The account.</param>
+        /// <param name="session">The sign-in.</param>
+        /// <param name="tokens">The session tokens.</param>
+        /// <param name="token">The cancellation token.</param>
+        private async Task OpenVaultAsync(VaultAccount account, SignInSession session, SessionTokens tokens, CancellationToken token)
+        {
+            if (_vaults is null) return;
+
+            Status = "Loading the vault…";
+            RaiseChanged();
+            try
+            {
+                await _vaults.OpenAfterSignInAsync(account, session.CopyMasterKey(), tokens, _lockCount, token);
+            }
+            catch (Exception exception) when (exception is not (OutOfMemoryException or OperationCanceledException))
+            {
+                // The account is stored. Unlocking it later shows the reason.
+            }
         }
 
         #endregion
@@ -311,6 +359,10 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
             catch (OperationCanceledException)
             {
                 // The window was closed.
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                Status = "The server sent an unexpected answer.";
             }
             finally
             {

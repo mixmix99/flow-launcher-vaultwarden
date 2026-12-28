@@ -28,6 +28,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Protocol
         {
             VaultError.Unreachable => "The server cannot be reached. Check the address and your connection.",
             VaultError.WrongCredentials => "Email address or master password is wrong.",
+            VaultError.WrongPassword => "The master password is wrong.",
             VaultError.WrongCode => "The code is wrong, expired or was already used. Try a new one.",
             VaultError.Refused => "The server refused the sign-in. Sign in to the web vault to see the reason.",
             VaultError.RateLimited => "Too many attempts. Wait a minute and try again.",
