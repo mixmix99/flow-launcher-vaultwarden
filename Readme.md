@@ -2,6 +2,8 @@
 
 An unofficial [Flow Launcher](https://www.flowlauncher.com) plugin to search your own [Vaultwarden](https://github.com/dani-garcia/vaultwarden) vaults. Keyword: `vw`.
 
+<img src="docs/images/search.png" width="700" alt="Searching for github in Flow Launcher shows three items with their websites">
+
 ## Install
 
 The plugin is not in Flow's plugin store yet. Type this into Flow's search bar:
@@ -24,9 +26,17 @@ Flow then asks to install a plugin "by Unknown Author". It shows that for every 
 | Alt+Enter | copy the one-time code |
 | Menu (Shift+Enter or right arrow) | all fields, open the website, save files |
 
-`vw lock` locks all vaults, `vw sync` loads changes. Vaults lock on their own after 15 minutes without use, at sleep, and when Windows is locked. Copied values are removed from the clipboard after 30 seconds. Both times can be changed in the settings.
+The menu of an item shows everything it contains. Secrets stay hidden:
+
+<img src="docs/images/item-menu.png" width="700" alt="Menu of an item: user name, password, one-time code, website, fields, notes and a file">
+
+, `vw sync` loads changes. Vaults lock on their own after 15 minutes without use, at sleep, and when Windows is locked. Copied values are removed from the clipboard after 30 seconds. Both times can be changed in the settings:
+
+<img src="docs/images/settings.png" width="700" alt="Settings page with two accounts, lock and clipboard times and the search option">
 
 **Good to know:** Flow keeps the text of every opened result in its own history, unencrypted. This includes the names of items and their website, but never passwords. User names are therefore hidden in search results unless you turn them on.
+
+The pictures are rendered with example data in Flow's dark theme.
 
 ## Goals
 
