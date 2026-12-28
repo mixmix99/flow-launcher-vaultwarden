@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json;
 using Flow.Launcher.Plugin.Vaultwarden.Core.Security;
 using Flow.Launcher.Plugin.Vaultwarden.Core.Vault;
+using Flow.Launcher.Plugin.Vaultwarden.Tests.Fakes;
 
 namespace Flow.Launcher.Plugin.Vaultwarden.Tests
 {
@@ -65,6 +66,12 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests
                 Assert.Equal(expected.GetProperty("notes").GetString(), values.GetValueOrDefault(VaultField.Notes));
                 Assert.Equal(expected.GetProperty("login").GetProperty("username").GetString(), values.GetValueOrDefault(VaultField.UserName));
                 Assert.Equal(expected.GetProperty("login").GetProperty("password").GetString(), values.GetValueOrDefault(VaultField.Password));
+
+                var expectedFiles = expected.TryGetProperty("attachments", out var attachments) && attachments.ValueKind == JsonValueKind.Array ? attachments.EnumerateArray().ToList() : [];
+                var files = vault.GetFiles(item);
+                Assert.Equal(expectedFiles.Select(file => file.GetProperty("fileName").GetString()), files.Select(file => file.Name));
+                foreach (var (file, key) in files.Zip(expectedFiles.Select(file => file.GetProperty("key").GetString())))
+                    if (key is not null) Assert.Equal("content"u8.ToArray(), vault.DecryptFile(item, file, VaultBuilder.EncryptFile("content"u8.ToArray(), Convert.FromBase64String(key))));
             }
         }
 

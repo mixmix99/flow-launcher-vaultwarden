@@ -38,11 +38,6 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
         /// </summary>
         private const int MaxDepth = 32;
 
-        /// <summary>
-        ///     The start of the keys of websites, followed by their position.
-        /// </summary>
-        private const string Website = "uri:";
-
         #endregion
 
         #region Private Fields
@@ -61,6 +56,11 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
         ///     The name, notes and custom fields.
         /// </summary>
         private readonly JsonElement _root;
+
+        /// <summary>
+        ///     The item as sent by the server.
+        /// </summary>
+        private readonly JsonElement _source;
 
         /// <summary>
         ///     The kind of the item.
@@ -89,6 +89,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
         public ItemContent(JsonElement source, SymmetricKey vaultKey)
         {
             _vaultKey = vaultKey;
+            _source = source;
             _type = (VaultItemType)source.GetProperty("type").GetInt32();
             if (!Layouts.TryGetValue(_type, out var layout)) throw new CryptographicException("The kind of item is not supported.");
             if (GetText(source, "key") is { Length: > 0 } key) _itemKey = EncryptedText.DecryptKey(key, vaultKey);
@@ -123,6 +124,28 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
 
         #region Public Methods
 
+        #region DecryptFile
+
+        /// <summary>
+        ///     Decrypts the content of a file.
+        /// </summary>
+        /// <param name="id">The id of the file.</param>
+        /// <param name="data">The encrypted file.</param>
+        /// <returns>The content.</returns>
+        public byte[] DecryptFile(string id, byte[] data)
+        {
+            var file = GetArray(_source, "attachments").FirstOrDefault(entry => GetText(entry, "id") == id);
+            if (file.ValueKind != JsonValueKind.Object) throw new CryptographicException("The file does not belong to the item.");
+
+            // Very old files have no key of their own and use the key of the user or organization.
+            if (GetText(file, "key") is not { Length: > 0 } wrappedKey) return EncryptedText.DecryptFile(data, _vaultKey);
+
+            using var key = EncryptedText.DecryptKey(wrappedKey, _itemKey ?? _vaultKey);
+            return EncryptedText.DecryptFile(data, key);
+        }
+
+        #endregion
+
         #region GetFields
 
         /// <summary>
@@ -132,7 +155,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
         public IReadOnlyList<VaultField> GetFields()
         {
             var fields = Layouts[_type].Fields.Where(field => GetText(_values, field.Key) is { Length: > 0 }).Select(field => new VaultField(field.Key, field.Label, field.IsSecret)).ToList();
-            for (var index = 0; index < GetWebsites().Count; index++) fields.Add(new VaultField(Website + index, "Website", false));
+            for (var index = 0; index < GetWebsites().Count; index++) fields.Add(new VaultField(VaultField.Website + index, "Website", false));
 
             var custom = GetArray(_root, "fields");
             for (var index = 0; index < custom.Count; index++)
@@ -145,6 +168,34 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
 
             if (GetText(_root, VaultField.Notes) is { Length: > 0 }) fields.Add(new VaultField(VaultField.Notes, "Notes", true));
             return fields;
+        }
+
+        #endregion
+
+        #region GetFiles
+
+        /// <summary>
+        ///     Lists the files. Their names are encrypted on their own in both formats.
+        /// </summary>
+        /// <returns>The files.</returns>
+        public IReadOnlyList<VaultFile> GetFiles()
+        {
+            var files = new List<VaultFile>();
+            foreach (var entry in GetArray(_source, "attachments"))
+            {
+                if (GetText(entry, "id") is not { Length: > 0 } id) continue;
+
+                try
+                {
+                    files.Add(new VaultFile(id, EncryptedText.DecryptText(GetText(entry, "fileName") ?? string.Empty, _itemKey ?? _vaultKey), GetText(entry, "sizeName") ?? string.Empty));
+                }
+                catch (Exception exception) when (exception is CryptographicException or FormatException)
+                {
+                    files.Add(new VaultFile(id, "Unnamed file", GetText(entry, "sizeName") ?? string.Empty));
+                }
+            }
+
+            return files;
         }
 
         #endregion
@@ -179,10 +230,20 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
         public string? Read(string key)
         {
             if (key == VaultField.Notes) return Decode(GetText(_root, key));
-            if (key.StartsWith(Website, StringComparison.Ordinal)) return GetWebsites()[int.Parse(key[Website.Length..])];
+            if (key.StartsWith(VaultField.Website, StringComparison.Ordinal)) return GetWebsites()[int.Parse(key[VaultField.Website.Length..])];
             if (key.StartsWith(CustomField, StringComparison.Ordinal)) return Decode(GetText(GetArray(_root, "fields")[int.Parse(key[CustomField.Length..])], "value"));
             return Decode(GetText(_values, key));
         }
+
+        #endregion
+
+        #region GetNotes
+
+        /// <summary>
+        ///     Reads the notes for searching.
+        /// </summary>
+        /// <returns>The notes, or null if there are none or they cannot be read.</returns>
+        public string? GetNotes() => TryDecode(GetText(_root, VaultField.Notes));
 
         #endregion
 

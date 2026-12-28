@@ -61,25 +61,29 @@ A copied cache file therefore needs both the Windows account and the master pass
 - Every write uses a new file secret and nonce, and replaces the file atomically.
 - Format version, account and server are authenticated, so files cannot be swapped between accounts.
 - A damaged or changed file is deleted and loaded again from the server. It is never partly used.
-- Decrypted items and the search index are never written to disk.
+- Decrypted items and the search index are never written to disk. The one exception is a file the user saves on purpose, see [Files](#files).
 - Removing an account, or a session the server revoked, deletes the cache. If the user key was replaced on the server, the vault is locked and loaded again with the master password. Only an answer from Vaultwarden itself counts, not an unreachable server or the error page of a proxy.
 - When an open vault is searched and its last check is older than 10 minutes, the plugin asks the server in the background whether it changed.
 
 ## In memory
 
 - Vault keys exist only while unlocked. They are cleared on lock, after 15 minutes without use (adjustable), at sleep, when Windows is locked, and on exit. Locking also wins against a synchronization that is still running.
-- Items stay encrypted. Name, username and address are decrypted for search; a password only at the moment it is copied.
+- Items stay encrypted. Name, username, addresses and notes are decrypted for search (notes not for items marked for re-prompt); a password only at the moment it is copied.
 - Items marked for master password re-prompt ask again before a secret is copied.
 - Passwords an organization hides from the user are not offered.
 - Copied secrets are excluded from Windows clipboard history and cloud sync, and cleared after 30 seconds (adjustable), unless something else was copied since.
 - Only `http` and `https` addresses can be opened, because other kinds could start programs.
+
+## Files
+
+Files of an item stay on the server until the user saves one. The file is loaded, checked and decrypted in memory, then written **unencrypted** to the place the user chose. Its name from the vault is cleaned, so it cannot lead to another folder. The access token is never sent to the address a file is loaded from.
 
 ## Flow's history
 
 Flow Launcher writes the title, the second line and the typed search text of **every opened row** to `History.json` in its own settings folder, without encryption, and before the plugin is asked. A plugin cannot prevent this. Therefore:
 
 - No row contains a secret.
-- Item names, and the names of accounts and organizations, can end up there when a row is opened. Search would be useless without them.
+- Item names, the names of accounts and organizations, and the server of the first website (without the rest of the address, which can contain tokens) can end up there when a row is opened. Search would be useless without them.
 - User names are not shown in search rows unless the user turns that on. They are always visible in the menu of an item, which Flow does not record.
 
 ## What this cannot protect against

@@ -30,6 +30,20 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
         /// </summary>
         public const string UserName = "username";
 
+        /// <summary>
+        ///     The start of the keys of websites, followed by their position.
+        /// </summary>
+        internal const string Website = "uri:";
+
+        #endregion
+
+        #region Public Properties
+
+        /// <summary>
+        ///     Whether the value is the address of a website.
+        /// </summary>
+        public bool IsWebsite => Key.StartsWith(Website, StringComparison.Ordinal);
+
         #endregion
     }
 }

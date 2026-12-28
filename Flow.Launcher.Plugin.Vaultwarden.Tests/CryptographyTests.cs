@@ -14,6 +14,32 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests
     {
         #region Public Methods
 
+        #region DecryptFile_AnyChangedPart_IsRefused
+
+        /// <summary>
+        ///     A change in any part of a file is noticed, and short or unknown formats are refused.
+        /// </summary>
+        [Fact]
+        public void DecryptFile_AnyChangedPart_IsRefused()
+        {
+            var keyBytes = RandomNumberGenerator.GetBytes(64);
+            using var key = SymmetricKey.FromBytes(keyBytes);
+            var file = VaultBuilder.EncryptFile("content"u8.ToArray(), keyBytes);
+            Assert.Equal("content"u8.ToArray(), EncryptedText.DecryptFile(file, key));
+
+            for (var index = 0; index < file.Length; index++)
+            {
+                var changed = file.ToArray();
+                changed[index] ^= 1;
+                Assert.Throws<CryptographicException>(() => EncryptedText.DecryptFile(changed, key));
+            }
+
+            Assert.Throws<CryptographicException>(() => EncryptedText.DecryptFile(file[..49], key));
+            Assert.Throws<CryptographicException>(() => EncryptedText.DecryptFile([], key));
+        }
+
+        #endregion
+
         #region DecryptXAes_PublishedValue_Matches
 
         /// <summary>

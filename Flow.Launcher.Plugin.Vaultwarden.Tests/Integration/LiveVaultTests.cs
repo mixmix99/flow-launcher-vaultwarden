@@ -69,6 +69,14 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests.Integration
             await vaults.SyncAsync(account, CancellationToken.None);
             Assert.Contains("Third:third-password:", Read(vaults, account));
 
+            var content = Enumerable.Range(0, 300_000).Select(value => (byte)value).ToArray();
+            await user.AddFileAsync("Contract ä.pdf", content);
+            await vaults.SyncAsync(account, CancellationToken.None);
+            var item = vaults.Find(account.Id)!.Items.Single(candidate => candidate.Name == "Third");
+            var file = Assert.Single(vaults.Find(account.Id)!.GetFiles(item));
+            Assert.Equal("Contract ä.pdf", file.Name);
+            Assert.Equal(content, await vaults.LoadFileAsync(account, item, file, CancellationToken.None));
+
             // Without its file, the vault is loaded with the stored session.
             vaults.Lock();
             File.Delete(Directory.GetFiles(_folder).Single());

@@ -402,6 +402,37 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests
 
         #endregion
 
+        #region File_Download_IsDecryptedAndChecked
+
+        /// <summary>
+        ///     A file is loaded from the address the user signed in to, even if the server names another one, and never with the
+        ///     access token. A changed file is refused, and unsafe addresses are not used.
+        /// </summary>
+        [Fact]
+        public async Task File_Download_IsDecryptedAndChecked()
+        {
+            var key = RandomNumberGenerator.GetBytes(64);
+            _builder.Items.Clear();
+            _builder.AddLogin("with-file", "user", "password", files: [new { id = "file-1", fileName = "", key = VaultBuilder.Encrypt(key, _builder.UserKey), sizeName = "7 Bytes" }]);
+            await UnlockOnlineAsync();
+            var item = _service.Find(_account.Id)!.Items[0];
+            var file = Assert.Single(_service.Find(_account.Id)!.GetFiles(item));
+            Assert.Equal(("Unnamed file", "7 Bytes"), (file.Name, file.Size));
+
+            // The key belongs to the user here, but the item has its own key, so it must not open.
+            var path = $"/attachments/{item.Id}/file-1";
+            var encrypted = Encoding.Latin1.GetString(VaultBuilder.EncryptFile("content"u8.ToArray(), key));
+            _server.Answer(HttpStatusCode.OK, FakeServer.Tokens).Answer(HttpStatusCode.OK, $$"""{"url":"http://internal.example{{path}}?token=t"}""").Answer(HttpStatusCode.OK, encrypted);
+            await Assert.ThrowsAsync<CryptographicException>(() => _service.LoadFileAsync(_account, item, file, CancellationToken.None));
+            Assert.Equal(path + "?token=t", _server.Requests[^1].Path);
+
+            _server.Answer(HttpStatusCode.OK, FakeServer.Tokens).Answer(HttpStatusCode.OK, """{"url":"http://storage.example/other"}""");
+            var exception = await Assert.ThrowsAsync<VaultException>(() => _service.LoadFileAsync(_account, item, file, CancellationToken.None));
+            Assert.Equal(VaultError.UnexpectedAnswer, exception.Error);
+        }
+
+        #endregion
+
         #region Unlock_Cancelled_StaysLocked
 
         /// <summary>

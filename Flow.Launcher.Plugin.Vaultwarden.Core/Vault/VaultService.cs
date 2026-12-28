@@ -140,6 +140,39 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
 
         #endregion
 
+        #region LoadFileAsync
+
+        /// <summary>
+        ///     Loads and decrypts a file. It is only kept in memory.
+        /// </summary>
+        /// <param name="account">The account.</param>
+        /// <param name="item">The item.</param>
+        /// <param name="file">The file.</param>
+        /// <param name="token">The cancellation token.</param>
+        /// <returns>The content. The caller clears it.</returns>
+        /// <exception cref="VaultException">The file cannot be loaded.</exception>
+        /// <exception cref="ObjectDisposedException">The vault was locked in the meantime.</exception>
+        public async Task<byte[]> LoadFileAsync(VaultAccount account, VaultItem item, VaultFile file, CancellationToken token)
+        {
+            using var client = _createClient(account.Server);
+            var gate = GetGate(account);
+            SessionTokens tokens;
+            await gate.WaitAsync(token);
+            try
+            {
+                tokens = await RefreshAsync(client, account, token);
+            }
+            finally
+            {
+                gate.Release();
+            }
+
+            var data = await client.GetFileAsync(tokens.AccessToken, item.Id, file.Id, token);
+            return Find(account.Id) is { } vault ? vault.DecryptFile(item, file, data) : throw new ObjectDisposedException(nameof(OpenVault));
+        }
+
+        #endregion
+
         #region Lock
 
         /// <summary>

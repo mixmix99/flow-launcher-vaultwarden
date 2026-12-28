@@ -5,7 +5,7 @@ using Flow.Launcher.Plugin.Vaultwarden.Model;
 namespace Flow.Launcher.Plugin.Vaultwarden.Results
 {
     /// <summary>
-    ///     Finds items and builds their rows. Rows contain names, but never secrets. User names only appear if the user turned that on.
+    ///     Finds items and builds their rows. Rows contain names and the first website, but never secrets. User names only appear if the user turned that on.
     /// </summary>
     /// <param name="api">The Flow API.</param>
     /// <param name="vaults">The vaults.</param>
@@ -33,6 +33,21 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Results
         private const int TopScore = 100_000;
 
         /// <summary>
+        ///     The score of items found by their user name, website or organization.
+        /// </summary>
+        private const int DetailsScore = 60;
+
+        /// <summary>
+        ///     Added to the score of items found by their name, so they come first.
+        /// </summary>
+        private const int NameScore = 100;
+
+        /// <summary>
+        ///     The score of items found by their notes.
+        /// </summary>
+        private const int NotesScore = 20;
+
+        /// <summary>
         ///     The largest number of items shown.
         /// </summary>
         private const int MaxItems = 50;
@@ -44,7 +59,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Results
         #region BuildMenu
 
         /// <summary>
-        ///     Builds the menu of an item: one row for each field.
+        ///     Builds the menu of an item: user name, password and one-time code, then websites, custom fields, notes and files.
         /// </summary>
         /// <param name="entry">The item.</param>
         /// <returns>The rows.</returns>
@@ -54,11 +69,14 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Results
             if (vaults.Find(account.Id) is not { } vault) return [];
 
             var rows = new List<Result>();
-            foreach (var website in item.Websites.Where(address => VaultActions.IsWebsite(address, out _)))
-                rows.Add(CreateRow("Open website", website, _ => actions.OpenWebsite(website)));
-
             foreach (var field in vault.GetFields(item))
-                rows.Add(CreateRow($"Copy {field.Label}", field.IsSecret ? "••••••••" : ReadVisible(vault, item, field), _ => actions.Copy(account, item, field)));
+            {
+                var value = field.IsSecret ? "••••••••" : ReadVisible(vault, item, field);
+                if (field.IsWebsite && VaultActions.IsWebsite(value, out _)) rows.Add(CreateRow("Open website", value, _ => actions.OpenWebsite(value)));
+                rows.Add(CreateRow($"Copy {field.Label}", value, _ => actions.Copy(account, item, field)));
+            }
+
+            foreach (var file in vault.GetFiles(item)) rows.Add(CreateRow($"Save file {file.Name}", file.Size, _ => actions.SaveFile(account, item, file)));
 
             for (var index = 0; index < rows.Count; index++) rows[index].Score = rows.Count - index;
             return rows;
@@ -171,6 +189,23 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Results
 
         #endregion
 
+        #region ShortenWebsite
+
+        /// <summary>
+        ///     Shortens the first website to its server. The rest can contain tokens, and Flow stores the text of opened rows.
+        /// </summary>
+        /// <param name="websites">The addresses.</param>
+        /// <returns>The short address, or null.</returns>
+        private static string? ShortenWebsite(IReadOnlyList<string> websites)
+        {
+            foreach (var website in websites)
+                if (VaultActions.IsWebsite(website, out var address)) return address.Authority;
+
+            return null;
+        }
+
+        #endregion
+
         #region FindItems
 
         /// <summary>
@@ -192,16 +227,17 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Results
                 if (search.Length > 0)
                 {
                     var name = api.FuzzySearch(search, item.Name);
-                    if (name.IsSearchPrecisionScoreMet()) (score, highlight) = (name.Score, name.MatchData);
+                    if (name.IsSearchPrecisionScoreMet()) (score, highlight) = (NameScore + name.Score, name.MatchData);
                     else
                     {
-                        var other = api.FuzzySearch(search, string.Join(' ', new[] { item.Name, item.UserName, item.Organization }.Concat(item.Websites).Where(text => !string.IsNullOrEmpty(text))));
-                        if (!other.IsSearchPrecisionScoreMet()) continue;
-                        score = other.Score / 2;
+                        // Flow's own matching rates long texts too low, so everything but the name only has to contain the words.
+                        var match = item.Match(search);
+                        if (match == VaultMatch.None) continue;
+                        score = match == VaultMatch.Details ? DetailsScore : NotesScore;
                     }
                 }
 
-                var row = CreateRow(item.Name, string.Join(" · ", new[] { settings.ShowUserNames ? item.UserName : null, item.Organization, showAccount ? account.Name : null }.Where(text => !string.IsNullOrEmpty(text))), context => CopyMain(account, item, context), score);
+                var row = CreateRow(item.Name, string.Join(" · ", new[] { ShortenWebsite(item.Websites), settings.ShowUserNames ? item.UserName : null, item.Organization, showAccount ? account.Name : null }.Where(text => !string.IsNullOrEmpty(text))), context => CopyMain(account, item, context), score);
                 row.TitleHighlightData = highlight;
                 row.RecordKey = item.Id;
                 row.ContextData = new Entry(account, item);

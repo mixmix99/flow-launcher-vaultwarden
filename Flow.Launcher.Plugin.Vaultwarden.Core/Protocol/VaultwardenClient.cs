@@ -40,14 +40,14 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Protocol
         private const int MaxAnswerBytes = 1024 * 1024;
 
         /// <summary>
-        ///     The largest accepted vault.
+        ///     The largest accepted vault or file.
         /// </summary>
         private const int MaxVaultBytes = 256 * 1024 * 1024;
 
         /// <summary>
-        ///     How long loading the vault may take.
+        ///     How long loading a vault or file may take.
         /// </summary>
-        private static readonly TimeSpan VaultTimeout = TimeSpan.FromMinutes(2);
+        private static readonly TimeSpan VaultTimeout = TimeSpan.FromMinutes(5);
 
         #endregion
 
@@ -92,6 +92,43 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Protocol
         #endregion
 
         #region Public Methods
+
+        #region GetFileAsync
+
+        /// <summary>
+        ///     Loads a file of an item, still encrypted. The server first gives an address that is valid for a short time.
+        /// </summary>
+        /// <param name="accessToken">The access token.</param>
+        /// <param name="itemId">The id of the item.</param>
+        /// <param name="fileId">The id of the file.</param>
+        /// <param name="token">The cancellation token.</param>
+        /// <returns>The encrypted file.</returns>
+        public async Task<byte[]> GetFileAsync(string accessToken, string itemId, string fileId, CancellationToken token)
+        {
+            var (item, file) = (Uri.EscapeDataString(itemId), Uri.EscapeDataString(fileId));
+            var answer = await GetAsync($"api/ciphers/{item}/attachment/{file}", accessToken, MaxAnswerBytes, token);
+            string? text;
+            try
+            {
+                using var json = JsonDocument.Parse(answer);
+                text = GetText(json.RootElement, "url");
+            }
+            catch (JsonException)
+            {
+                throw new VaultException(VaultError.UnexpectedAnswer);
+            }
+
+            if (!Uri.TryCreate(text, UriKind.Absolute, out var address)) throw new VaultException(VaultError.UnexpectedAnswer);
+
+            // The server may know itself under another name. Its own files are always loaded from the address the user signed in to.
+            var path = $"attachments/{item}/{file}";
+            if (address.AbsolutePath.EndsWith("/" + path, StringComparison.Ordinal)) return await GetAsync(path + address.Query, null, MaxVaultBytes, token);
+
+            // Otherwise the file is in an object storage. The access token is never sent there.
+            return address.Scheme == Uri.UriSchemeHttps ? await GetAsync(address.AbsoluteUri, null, MaxVaultBytes, token) : throw new VaultException(VaultError.UnexpectedAnswer);
+        }
+
+        #endregion
 
         #region GetKdfSettingsAsync
 
@@ -264,21 +301,21 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Protocol
         #region GetAsync
 
         /// <summary>
-        ///     Loads an answer that needs an access token.
+        ///     Loads an answer.
         /// </summary>
-        /// <param name="path">The path below the server address.</param>
-        /// <param name="accessToken">The access token.</param>
+        /// <param name="path">The path below the server address, or a complete address.</param>
+        /// <param name="accessToken">The access token, or null to send none.</param>
         /// <param name="maxBytes">The largest accepted size.</param>
         /// <param name="token">The cancellation token.</param>
         /// <returns>The answer.</returns>
-        private async Task<byte[]> GetAsync(string path, string accessToken, int maxBytes, CancellationToken token)
+        private async Task<byte[]> GetAsync(string path, string? accessToken, int maxBytes, CancellationToken token)
         {
             using var limit = CancellationTokenSource.CreateLinkedTokenSource(token);
             limit.CancelAfter(VaultTimeout);
             try
             {
                 using var request = new HttpRequestMessage(HttpMethod.Get, path);
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+                if (accessToken is not null) request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
                 using var response = await _http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, limit.Token);
                 if (!response.IsSuccessStatusCode) throw Failure(response, VaultError.UnexpectedAnswer);
 

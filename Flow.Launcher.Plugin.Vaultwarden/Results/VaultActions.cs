@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.IO;
 using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Windows;
@@ -9,6 +11,7 @@ using Flow.Launcher.Plugin.Vaultwarden.Helpers;
 using Flow.Launcher.Plugin.Vaultwarden.Model;
 using Flow.Launcher.Plugin.Vaultwarden.View;
 using Flow.Launcher.Plugin.Vaultwarden.ViewModel;
+using Microsoft.Win32;
 
 namespace Flow.Launcher.Plugin.Vaultwarden.Results
 {
@@ -94,6 +97,21 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Results
 
         #region Public Methods
 
+        #region CleanFileName
+
+        /// <summary>
+        ///     Removes everything from a file name that could lead to another folder or is not allowed.
+        /// </summary>
+        /// <param name="name">The name from the vault.</param>
+        /// <returns>The safe name.</returns>
+        public static string CleanFileName(string name)
+        {
+            var clean = string.Concat(name.Select(character => Path.GetInvalidFileNameChars().Contains(character) || char.GetUnicodeCategory(character) == UnicodeCategory.Format ? '_' : character)).Trim(' ', '.');
+            return clean.Length > 0 ? clean : "file";
+        }
+
+        #endregion
+
         #region Copy
 
         /// <summary>
@@ -150,6 +168,48 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Results
         /// <returns>True if it can be opened in the browser.</returns>
         public static bool IsWebsite(string address, out Uri uri) =>
             Uri.TryCreate(address.Contains("://", StringComparison.Ordinal) ? address : "https://" + address, UriKind.Absolute, out uri!) && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp);
+
+        #endregion
+
+        #region SaveFile
+
+        /// <summary>
+        ///     Asks where to save a file, then loads and decrypts it. Asks for the master password first if the item requires it.
+        /// </summary>
+        /// <param name="account">The account.</param>
+        /// <param name="item">The item.</param>
+        /// <param name="file">The file.</param>
+        public void SaveFile(VaultAccount account, VaultItem item, VaultFile file) => _dispatcher.BeginInvoke(async () =>
+        {
+            byte[]? content = null;
+            try
+            {
+                if (item.RequiresPassword && !Confirm(account)) return;
+
+                var dialog = new SaveFileDialog { FileName = CleanFileName(file.Name), Title = "Save the decrypted file", Filter = "All files|*.*" };
+                if (dialog.ShowDialog() != true) return;
+
+                content = await _vaults.LoadFileAsync(account, item, file, CancellationToken.None);
+                await File.WriteAllBytesAsync(dialog.FileName, content);
+                _api.ShowMsg("Vaultwarden", "The file was saved. It is not encrypted any more.");
+            }
+            catch (VaultException exception)
+            {
+                _api.ShowMsgError("Vaultwarden", exception.ToUserText());
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                _api.ShowMsgError("Vaultwarden", "The file cannot be written there.");
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                _api.ShowMsgError("Vaultwarden", "The file cannot be read. The vault may have been locked.");
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(content);
+            }
+        });
 
         #endregion
 
@@ -248,7 +308,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Results
                 {
                     return exception.ToUserText();
                 }
-                catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException or CryptographicException or InvalidOperationException)
+                catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CryptographicException or InvalidOperationException)
                 {
                     return "The vault cannot be stored or read on this computer.";
                 }

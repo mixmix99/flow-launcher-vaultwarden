@@ -95,6 +95,19 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
 
         #region Public Methods
 
+        #region DecryptFile
+
+        /// <summary>
+        ///     Decrypts the content of a file.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <param name="file">The file.</param>
+        /// <param name="data">The encrypted content.</param>
+        /// <returns>The content.</returns>
+        public byte[] DecryptFile(VaultItem item, VaultFile file, byte[] data) => Use(item, content => content.DecryptFile(file.Id, data));
+
+        #endregion
+
         #region GetFields
 
         /// <summary>
@@ -103,6 +116,17 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
         /// <param name="item">The item.</param>
         /// <returns>The fields.</returns>
         public IReadOnlyList<VaultField> GetFields(VaultItem item) => Use(item, content => content.GetFields().Where(field => !field.IsSecret || !item.HidesSecrets || field.Key == VaultField.Notes).ToList());
+
+        #endregion
+
+        #region GetFiles
+
+        /// <summary>
+        ///     Lists the files of an item.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <returns>The files.</returns>
+        public IReadOnlyList<VaultFile> GetFiles(VaultItem item) => Use(item, content => content.GetFiles());
 
         #endregion
 
@@ -191,15 +215,17 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
         {
             using var content = new ItemContent(source, GetKey(source));
             var type = (VaultItemType)source.GetProperty("type").GetInt32();
+            var requiresPassword = HasValue(source, "reprompt") && source.GetProperty("reprompt").GetInt32() != 0;
             return new VaultItem
             {
+                Notes = requiresPassword ? null : content.GetNotes(),
                 Id = source.GetProperty("id").GetString() ?? string.Empty,
                 Type = type,
                 Name = content.GetName(),
                 UserName = type == VaultItemType.Login ? content.TryRead(VaultField.UserName) : null,
                 Websites = content.GetWebsites(),
                 Organization = HasValue(source, "organizationId") ? organizations.GetValueOrDefault(source.GetProperty("organizationId").GetString()!) : null,
-                RequiresPassword = HasValue(source, "reprompt") && source.GetProperty("reprompt").GetInt32() != 0,
+                RequiresPassword = requiresPassword,
                 HidesSecrets = source.TryGetProperty("viewPassword", out var view) && view.ValueKind == JsonValueKind.False,
                 Source = source
             };

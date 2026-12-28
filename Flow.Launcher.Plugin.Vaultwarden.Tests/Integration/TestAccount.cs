@@ -48,6 +48,11 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests.Integration
         private readonly HttpClient _http = new(ServerConnector.CreateHandler()) { BaseAddress = LiveFactAttribute.Server };
 
         /// <summary>
+        ///     The id of the login that was added last.
+        /// </summary>
+        private string _lastItem = string.Empty;
+
+        /// <summary>
         ///     The login hash.
         /// </summary>
         private string _loginHash = string.Empty;
@@ -79,6 +84,25 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests.Integration
 
         #region Public Methods
 
+        #region AddFileAsync
+
+        /// <summary>
+        ///     Attaches a file to the login that was added last.
+        /// </summary>
+        /// <param name="name">The name.</param>
+        /// <param name="content">The content.</param>
+        public async Task AddFileAsync(string name, byte[] content)
+        {
+            var key = RandomNumberGenerator.GetBytes(64);
+            var file = VaultBuilder.EncryptFile(content, key);
+            var answer = await SendAsync(HttpMethod.Post, $"api/ciphers/{_lastItem}/attachment/v2", new { key = VaultBuilder.Encrypt(key, _builder.LastItemKey), fileName = VaultBuilder.Encrypt(Encoding.UTF8.GetBytes(name), _builder.LastItemKey), fileSize = file.Length });
+            using var form = new MultipartFormDataContent { { new ByteArrayContent(file), "data", "file" } };
+            using var response = await _http.PostAsync($"api/ciphers/{_lastItem}/attachment/{answer.GetProperty("attachmentId").GetString()}", form);
+            Assert.True(response.IsSuccessStatusCode, await response.Content.ReadAsStringAsync());
+        }
+
+        #endregion
+
         #region AddLoginAsync
 
         /// <summary>
@@ -86,10 +110,10 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests.Integration
         /// </summary>
         /// <param name="name">The name.</param>
         /// <param name="password">The password.</param>
-        public Task AddLoginAsync(string name, string password)
+        public async Task AddLoginAsync(string name, string password)
         {
             _builder.AddLogin(name, "live-user", password);
-            return SendAsync(HttpMethod.Post, "api/ciphers", PrepareItem(null));
+            _lastItem = (await SendAsync(HttpMethod.Post, "api/ciphers", PrepareItem(null))).GetProperty("id").GetString()!;
         }
 
         #endregion
@@ -273,6 +297,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests.Integration
         {
             var item = JsonSerializer.SerializeToNode(_builder.Items[^1])!.AsObject();
             item.Remove("id");
+            item.Remove("attachments");
             item["organizationId"] = organizationId;
             return item;
         }

@@ -32,6 +32,11 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests.Fakes
         public List<object> Items { get; } = [];
 
         /// <summary>
+        ///     The own key of the last added item.
+        /// </summary>
+        public byte[] LastItemKey { get; private set; } = [];
+
+        /// <summary>
         ///     The random key of the organization.
         /// </summary>
         public byte[] OrganizationKey { get; } = RandomNumberGenerator.GetBytes(64);
@@ -57,17 +62,21 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests.Fakes
         /// <param name="reprompt">Whether it needs the master password again.</param>
         /// <param name="viewPassword">Whether the organization lets the user see the password.</param>
         /// <param name="deleted">Whether it is in the trash.</param>
+        /// <param name="note">The notes.</param>
+        /// <param name="website">The website.</param>
+        /// <param name="files">The files as the server sends them.</param>
         /// <returns>This builder.</returns>
-        public VaultBuilder AddLogin(string name, string userName, string password, bool inOrganization = false, bool reprompt = false, bool viewPassword = true, bool deleted = false)
+        public VaultBuilder AddLogin(string name, string userName, string password, bool inOrganization = false, bool reprompt = false, bool viewPassword = true, bool deleted = false, string note = "note-plain", string website = "https://site.example.com", object[]? files = null)
         {
             var vaultKey = inOrganization ? OrganizationKey : UserKey;
-            var itemKey = RandomNumberGenerator.GetBytes(64);
+            var itemKey = LastItemKey = RandomNumberGenerator.GetBytes(64);
             string E(string text) => Encrypt(Encoding.UTF8.GetBytes(text), itemKey);
             Items.Add(new
             {
-                id = Guid.NewGuid(), type = 1, name = E(name), notes = E("note-plain"), key = Encrypt(itemKey, vaultKey), organizationId = inOrganization ? "org-1" : null, reprompt = reprompt ? 1 : 0, viewPassword,
+                id = Guid.NewGuid(), type = 1, name = E(name), notes = E(note), key = Encrypt(itemKey, vaultKey), organizationId = inOrganization ? "org-1" : null, reprompt = reprompt ? 1 : 0, viewPassword,
                 deletedDate = deleted ? "2026-01-01T00:00:00Z" : null,
-                login = new { username = E(userName), password = E(password), totp = E("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"), uris = new[] { new { uri = E("https://site.example.com") } } },
+                login = new { username = E(userName), password = E(password), totp = E("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"), uris = new[] { new { uri = E(website) } } },
+                attachments = files,
                 fields = new[] { new { type = 1, name = E("Hidden field"), value = E("custom-plain") }, new { type = 0, name = E("Text field"), value = E("text-plain") } }
             });
             return this;
@@ -117,6 +126,22 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests.Fakes
             var encrypted = aes.EncryptCbc(data, iv);
             byte[] authenticated = [.. iv, .. encrypted];
             return $"2.{Convert.ToBase64String(iv)}|{Convert.ToBase64String(encrypted)}|{Convert.ToBase64String(HMACSHA256.HashData(key[32..], authenticated))}";
+        }
+
+        #endregion
+
+        #region EncryptFile
+
+        /// <summary>
+        ///     Encrypts the content of a file in the classic format.
+        /// </summary>
+        /// <param name="data">The content.</param>
+        /// <param name="key">The key of 64 bytes.</param>
+        /// <returns>The encrypted file.</returns>
+        public static byte[] EncryptFile(byte[] data, byte[] key)
+        {
+            var parts = Encrypt(data, key)[2..].Split('|').Select(Convert.FromBase64String).ToArray();
+            return [2, .. parts[0], .. parts[2], .. parts[1]];
         }
 
         #endregion

@@ -26,16 +26,26 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Security
             var parts = text.StartsWith("2.", StringComparison.Ordinal) ? text[2..].Split('|') : [];
             if (parts.Length != 3 || key.Algorithm != SymmetricKey.AesCbcHmac) throw new CryptographicException("The format is not supported.");
 
-            var iv = Convert.FromBase64String(parts[0]);
-            var encrypted = Convert.FromBase64String(parts[1]);
-            using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, key.MacKey);
-            hmac.AppendData(iv);
-            hmac.AppendData(encrypted);
-            if (!CryptographicOperations.FixedTimeEquals(hmac.GetHashAndReset(), Convert.FromBase64String(parts[2]))) throw new CryptographicException("The integrity check failed.");
+            return (DecryptCbc(Convert.FromBase64String(parts[0]), Convert.FromBase64String(parts[1]), Convert.FromBase64String(parts[2]), key), null);
+        }
 
-            using var aes = Aes.Create();
-            aes.Key = key.EncryptionKey;
-            return (aes.DecryptCbc(encrypted, iv), null);
+        #endregion
+
+        #region DecryptFile
+
+        /// <summary>
+        ///     Decrypts the content of a file. It has the same formats as a text, but as bytes: the first byte is the format.
+        /// </summary>
+        /// <param name="file">The encrypted file.</param>
+        /// <param name="key">The key.</param>
+        /// <returns>The content.</returns>
+        public static byte[] DecryptFile(byte[] file, SymmetricKey key)
+        {
+            const int ivEnd = 17, macEnd = 49;
+            if (file is [7, ..]) return CoseMessage.Decrypt(file[1..], key).Data;
+            if (file is not [2, ..] || file.Length <= macEnd || key.Algorithm != SymmetricKey.AesCbcHmac) throw new CryptographicException("The format is not supported.");
+
+            return DecryptCbc(file.AsSpan(1, ivEnd - 1), file.AsSpan(macEnd), file.AsSpan(ivEnd, macEnd - ivEnd), key);
         }
 
         #endregion
@@ -104,6 +114,34 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Security
             var result = Encoding.UTF8.GetString(data);
             CryptographicOperations.ZeroMemory(data);
             return result;
+        }
+
+        #endregion
+
+        #endregion
+
+        #region Private Methods
+
+        #region DecryptCbc
+
+        /// <summary>
+        ///     Checks the integrity and decrypts AES-256-CBC with HMAC-SHA256.
+        /// </summary>
+        /// <param name="iv">The initialization vector.</param>
+        /// <param name="encrypted">The encrypted data.</param>
+        /// <param name="mac">The authentication code.</param>
+        /// <param name="key">The key.</param>
+        /// <returns>The data.</returns>
+        private static byte[] DecryptCbc(ReadOnlySpan<byte> iv, ReadOnlySpan<byte> encrypted, ReadOnlySpan<byte> mac, SymmetricKey key)
+        {
+            using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, key.MacKey);
+            hmac.AppendData(iv);
+            hmac.AppendData(encrypted);
+            if (!CryptographicOperations.FixedTimeEquals(hmac.GetHashAndReset(), mac)) throw new CryptographicException("The integrity check failed.");
+
+            using var aes = Aes.Create();
+            aes.Key = key.EncryptionKey;
+            return aes.DecryptCbc(encrypted, iv);
         }
 
         #endregion
