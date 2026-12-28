@@ -77,6 +77,26 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests
 
         #endregion
 
+        #region Times_Never_IsLastAndNotDefault
+
+        /// <summary>
+        ///     "Never" can be chosen for the lock and stays chosen. Both comfort options are off at first.
+        /// </summary>
+        [Fact]
+        public void Times_Never_IsLastAndNotDefault()
+        {
+            Assert.Equal((15, false), (new Settings().LockAfterMinutes, new Settings().KeepUnlocked));
+
+            var settings = new Settings { LockAfterMinutes = Settings.NeverLock };
+            var viewModel = Create(new AccountStore(() => null, _ => { }), settings, () => { });
+
+            Assert.Equal(Settings.NeverLock, settings.LockAfterMinutes);
+            Assert.Equal(new SettingsViewModel.TimeOption(Settings.NeverLock, "Never"), viewModel.LockTimes[^1]);
+            Assert.Equal(7, viewModel.LockTimes.Count);
+        }
+
+        #endregion
+
         #region Times_ContainCurrentValue
 
         /// <summary>

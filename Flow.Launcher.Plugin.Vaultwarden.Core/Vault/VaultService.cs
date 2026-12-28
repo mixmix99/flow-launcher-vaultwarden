@@ -53,6 +53,11 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
         private readonly ConcurrentDictionary<Guid, SemaphoreSlim> _gates = [];
 
         /// <summary>
+        ///     Whether the keys of open vaults are stored, so they open again after a restart.
+        /// </summary>
+        private bool _keepsKeys;
+
+        /// <summary>
         ///     Counts how often everything was locked, so a synchronization that is still running cannot unlock again.
         /// </summary>
         private int _lockCount;
@@ -90,7 +95,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
         }
 
         /// <summary>
-        ///     Locks all vaults.
+        ///     Locks all vaults. Stored keys stay, so the vaults can open again at the next start.
         /// </summary>
         public void Dispose() => Lock();
 
@@ -176,7 +181,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
         #region Lock
 
         /// <summary>
-        ///     Locks all vaults and clears their keys.
+        ///     Locks all vaults and clears their keys from memory.
         /// </summary>
         public void Lock()
         {
@@ -188,6 +193,20 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
             }
 
             Changed?.Invoke(this, EventArgs.Empty);
+        }
+
+        #endregion
+
+        #region LockAndForgetKeys
+
+        /// <summary>
+        ///     Locks all vaults because the user wants it. Their stored keys are deleted, so they also stay locked after a restart.
+        /// </summary>
+        /// <exception cref="IOException">The vaults are locked, but a stored key could not be deleted.</exception>
+        public void LockAndForgetKeys()
+        {
+            Lock();
+            lock (_lock) _cache.DeleteKeys();
         }
 
         #endregion
@@ -219,6 +238,39 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
             {
                 CryptographicOperations.ZeroMemory(masterKey);
                 if (hasGate) gate.Release();
+            }
+        }
+
+        #endregion
+
+        #region OpenWithStoredKeys
+
+        /// <summary>
+        ///     Opens the vaults whose keys were stored. Needs no server. Vaults that cannot be opened stay locked.
+        /// </summary>
+        public void OpenWithStoredKeys()
+        {
+            if (!_keepsKeys || !_store.TryLoad(out var accounts)) return;
+
+            foreach (var account in accounts)
+            {
+                var version = GetVersion(account);
+                if (_cache.ReadKey(account.Id) is not { } userKey) continue;
+
+                if (_cache.ReadHeader(account) is not { } header || _cache.ReadContent(account, userKey) is not { } content)
+                {
+                    userKey.Dispose();
+                    continue;
+                }
+
+                try
+                {
+                    Open(account, header, content, userKey, version, false, CancellationToken.None);
+                }
+                catch (VaultException)
+                {
+                    // The master password is asked for instead.
+                }
             }
         }
 
@@ -256,6 +308,26 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
             Lock();
             _store.Reset();
             _cache.DeleteAll();
+        }
+
+        #endregion
+
+        #region SetKeepsKeys
+
+        /// <summary>
+        ///     Sets whether vaults open again after a restart. Stores the keys of the open vaults, or deletes all stored keys.
+        /// </summary>
+        /// <param name="value">Whether to store the keys.</param>
+        /// <exception cref="IOException">A stored key could not be deleted.</exception>
+        public void SetKeepsKeys(bool value)
+        {
+            lock (_lock)
+            {
+                _keepsKeys = value;
+                if (!value) _cache.DeleteKeys();
+                else
+                    foreach (var (accountId, entry) in _vaults) StoreKey(accountId, entry.UserKey);
+            }
         }
 
         #endregion
@@ -536,6 +608,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
 
                 if (_vaults.Remove(account.Id, out var previous)) Close(previous);
                 _vaults[account.Id] = (vault, userKey);
+                if (_keepsKeys) StoreKey(account.Id, userKey);
             }
 
             Changed?.Invoke(this, EventArgs.Empty);
@@ -580,6 +653,27 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
 
                 Changed?.Invoke(this, EventArgs.Empty);
                 throw;
+            }
+        }
+
+        #endregion
+
+        #region StoreKey
+
+        /// <summary>
+        ///     Stores a key for the next start. If that fails, the vault is open anyway and the password is asked for next time.
+        /// </summary>
+        /// <param name="accountId">The local id.</param>
+        /// <param name="userKey">The user key.</param>
+        private void StoreKey(Guid accountId, SymmetricKey userKey)
+        {
+            try
+            {
+                _cache.WriteKey(accountId, userKey);
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException or CryptographicException)
+            {
+                // Nothing is lost.
             }
         }
 

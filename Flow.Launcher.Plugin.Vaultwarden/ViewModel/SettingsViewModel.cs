@@ -97,7 +97,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
         /// <summary>
         ///     The values that are already saved.
         /// </summary>
-        private (int Lock, int Clipboard, bool UserNames) _saved;
+        private (int Lock, int Clipboard, bool UserNames, bool KeepUnlocked) _saved;
 
         #endregion
 
@@ -118,9 +118,9 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
             _save = save;
 
             // Values outside the limits would not be used as shown.
-            settings.LockAfterMinutes = (int)settings.GetLockTime().TotalMinutes;
+            settings.LockAfterMinutes = settings.GetLockTime() is { } lockTime ? (int)lockTime.TotalMinutes : Settings.NeverLock;
             settings.ClearClipboardSeconds = (int)settings.GetClipboardTime().TotalSeconds;
-            LockTimes = CreateOptions(settings.LockAfterMinutes, "minute", 1, 5, 15, 30, 60, 240);
+            LockTimes = [.. CreateOptions(settings.LockAfterMinutes, "minute", 1, 5, 15, 30, 60, 240), new TimeOption(Settings.NeverLock, "Never")];
             ClipboardTimes = CreateOptions(settings.ClearClipboardSeconds, "second", 10, 20, 30, 60, 120);
             _saved = GetValues();
             Refresh();
@@ -177,12 +177,15 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
         /// <summary>
         ///     Saves the settings if they were changed.
         /// </summary>
+        /// <exception cref="System.IO.IOException">The settings are saved, but a stored key could not be deleted.</exception>
         public void Save()
         {
             if (_saved == GetValues()) return;
 
+            var isKeepChanged = _saved.KeepUnlocked != Settings.KeepUnlocked;
             _saved = GetValues();
             _save();
+            if (isKeepChanged) Vaults.SetKeepsKeys(Settings.KeepUnlocked);
         }
 
         #endregion
@@ -201,7 +204,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
         /// <param name="values">The usual times.</param>
         /// <returns>The times in ascending order.</returns>
         private static List<TimeOption> CreateOptions(int current, string unit, params int[] values) =>
-            values.Append(current).Distinct().Order().Select(value => new TimeOption(value, value == 1 ? $"1 {unit}" : $"{value} {unit}s")).ToList();
+            values.Append(current).Where(value => value > 0).Distinct().Order().Select(value => new TimeOption(value, value == 1 ? $"1 {unit}" : $"{value} {unit}s")).ToList();
 
         #endregion
 
@@ -211,7 +214,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.ViewModel
         ///     Reads the values the panel can change.
         /// </summary>
         /// <returns>The values.</returns>
-        private (int Lock, int Clipboard, bool UserNames) GetValues() => (Settings.LockAfterMinutes, Settings.ClearClipboardSeconds, Settings.ShowUserNames);
+        private (int Lock, int Clipboard, bool UserNames, bool KeepUnlocked) GetValues() => (Settings.LockAfterMinutes, Settings.ClearClipboardSeconds, Settings.ShowUserNames, Settings.KeepUnlocked);
 
         #endregion
 

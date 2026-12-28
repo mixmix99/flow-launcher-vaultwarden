@@ -82,7 +82,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.View
         /// </summary>
         /// <param name="sender">The control.</param>
         /// <param name="e">The event arguments.</param>
-        private void OnSettingChanged(object sender, RoutedEventArgs e) => _viewModel.Save();
+        private void OnSettingChanged(object sender, RoutedEventArgs e) => Run(_viewModel.Save);
 
         /// <summary>
         ///     Signs in to an account again.
@@ -124,7 +124,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.View
         #region Run
 
         /// <summary>
-        ///     Removes something and tells the user if encrypted files are left.
+        ///     Runs something that can delete files, and tells the user if one is left.
         /// </summary>
         /// <param name="action">The action.</param>
         private void Run(Action action)
@@ -136,7 +136,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.View
             catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException)
             {
                 _viewModel.Refresh();
-                MessageBox.Show("The encrypted vault file is in use and could not be deleted. You can delete it yourself in the folder %LOCALAPPDATA%\\Flow.Launcher.Plugin.Vaultwarden.", "Vaultwarden", MessageBoxButton.OK, MessageBoxImage.Warning);
+                MessageBox.Show("A file with vault data or a key is in use and could not be deleted. You can delete it yourself in the folder %LOCALAPPDATA%\\Flow.Launcher.Plugin.Vaultwarden.", "Vaultwarden", MessageBoxButton.OK, MessageBoxImage.Warning);
             }
         }
 

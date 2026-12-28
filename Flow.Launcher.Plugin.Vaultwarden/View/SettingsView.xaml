@@ -98,7 +98,7 @@
                 <ComboBox x:Name="LockTime" Width="140" Margin="16,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Lock vaults after" DisplayMemberPath="Name" DockPanel.Dock="Right" ItemsSource="{Binding LockTimes}" SelectedValue="{Binding Settings.LockAfterMinutes}" SelectedValuePath="Value" SelectionChanged="OnSettingChanged" />
                 <StackPanel>
                     <TextBlock Style="{StaticResource Label}" Text="Lock vaults when not used for" />
-                    <TextBlock Style="{StaticResource Hint}" Text="They also lock at sleep, when Windows is locked and when Flow closes." />
+                    <TextBlock Style="{StaticResource Hint}" Text="They then also lock at sleep and when Windows is locked. With &quot;Never&quot;, they stay open until you type &quot;vw lock&quot; or Flow closes." />
                 </StackPanel>
             </DockPanel>
         </Border>
@@ -108,6 +108,16 @@
                 <StackPanel>
                     <TextBlock Style="{StaticResource Label}" Text="Clear copied values after" />
                     <TextBlock Style="{StaticResource Hint}" Text="Removes the value from the clipboard if it is still there." />
+                </StackPanel>
+            </DockPanel>
+        </Border>
+
+        <Border Style="{StaticResource Card}">
+            <DockPanel>
+                <CheckBox x:Name="KeepUnlocked" MinWidth="0" Margin="16,0,0,0" VerticalAlignment="Center" AutomationProperties.Name="Unlock vaults when Flow starts" Click="OnSettingChanged" DockPanel.Dock="Right" IsChecked="{Binding Settings.KeepUnlocked}" />
+                <StackPanel>
+                    <TextBlock Style="{StaticResource Label}" Text="Unlock vaults when Flow starts" />
+                    <TextBlock Style="{StaticResource Hint}" Text="Less secure: the keys are kept on this computer, so anyone who can use your Windows account can open your vaults. &quot;vw lock&quot; deletes the keys until you unlock again." />
                 </StackPanel>
             </DockPanel>
         </Border>

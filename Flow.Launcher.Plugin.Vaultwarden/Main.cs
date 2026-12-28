@@ -94,11 +94,11 @@ namespace Flow.Launcher.Plugin.Vaultwarden
         #region InitAsync
 
         /// <summary>
-        ///     Loads the settings.
+        ///     Loads the settings, and opens the vaults if the user wants to stay unlocked.
         /// </summary>
         /// <param name="context">The plugin context.</param>
-        /// <returns>A completed task.</returns>
-        public Task InitAsync(PluginInitContext context)
+        /// <returns>A task that ends when the plugin is ready.</returns>
+        public async Task InitAsync(PluginInitContext context)
         {
             _api = context.API;
             _settings = _api.LoadSettingJsonStorage<Settings>();
@@ -113,7 +113,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden
             _actions = new VaultActions(_api, _settings, _store, _vaults, Application.Current.Dispatcher);
             _search = new VaultSearch(_api, _vaults, _actions, _settings, IconPath);
             _autoLock = new AutoLock(_settings.GetLockTime, _vaults.Lock);
-            return Task.CompletedTask;
+            await Task.Run(OpenVaults);
         }
 
         #endregion
@@ -155,6 +155,26 @@ namespace Flow.Launcher.Plugin.Vaultwarden
         #endregion
 
         #region Private Methods
+
+        #region OpenVaults
+
+        /// <summary>
+        ///     Opens the vaults with their stored keys, or deletes keys that are left although the option is off.
+        /// </summary>
+        private void OpenVaults()
+        {
+            try
+            {
+                _vaults.SetKeepsKeys(_settings.KeepUnlocked);
+                _vaults.OpenWithStoredKeys();
+            }
+            catch (Exception exception) when (exception is IOException or UnauthorizedAccessException)
+            {
+                // The vaults stay locked. Left keys are deleted at the next start.
+            }
+        }
+
+        #endregion
 
         #region SettingsRow
 

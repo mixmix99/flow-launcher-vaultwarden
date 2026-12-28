@@ -5,6 +5,15 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Model
     /// </summary>
     public class Settings
     {
+        #region Constants + Static Fields
+
+        /// <summary>
+        ///     The value of <see cref="LockAfterMinutes" /> that turns the automatic lock off. Not 0, so a missing number never does.
+        /// </summary>
+        public const int NeverLock = -1;
+
+        #endregion
+
         #region Public Properties
 
         /// <summary>
@@ -18,7 +27,13 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Model
         public int ClearClipboardSeconds { get; set; } = 30;
 
         /// <summary>
-        ///     After how many minutes without use the vaults are locked.
+        ///     Whether the vaults open without the master password when Flow starts. Off by default, because their keys are then stored,
+        ///     protected only by the Windows account.
+        /// </summary>
+        public bool KeepUnlocked { get; set; }
+
+        /// <summary>
+        ///     After how many minutes without use the vaults are locked, or <see cref="NeverLock" />.
         /// </summary>
         public int LockAfterMinutes { get; set; } = 15;
 
@@ -47,8 +62,8 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Model
         /// <summary>
         ///     Returns the time until the vaults are locked, within safe limits.
         /// </summary>
-        /// <returns>The time.</returns>
-        public TimeSpan GetLockTime() => TimeSpan.FromMinutes(Math.Clamp(LockAfterMinutes, 1, 720));
+        /// <returns>The time, or null if they are never locked automatically.</returns>
+        public TimeSpan? GetLockTime() => LockAfterMinutes == NeverLock ? null : TimeSpan.FromMinutes(Math.Clamp(LockAfterMinutes, 1, 720));
 
         #endregion
 

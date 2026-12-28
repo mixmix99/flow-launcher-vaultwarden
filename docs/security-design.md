@@ -4,7 +4,7 @@ Status: **sign-in with 2FA, the encrypted settings and cache, unlocking, search 
 
 ## Ground rules
 
-1. **No encryption is broken, bypassed or weakened.** The plugin does what every Bitwarden-compatible client does: the owner signs in to their own account, and the vault is decrypted locally with their own master password. There is no guessing, no recovery and no way around the master password or 2FA.
+1. **No encryption is broken, bypassed or weakened.** The plugin does what every Bitwarden-compatible client does: the owner signs in to their own account, and the vault is decrypted locally with their own master password. There is no guessing, no recovery and no way around the master password or 2FA. If the owner chooses to stay unlocked, the key they unlocked with the master password is kept, see [Staying unlocked](#staying-unlocked).
 2. **Read-only.** The plugin never creates, changes or deletes vault items.
 3. **No home-made algorithms.** Primitives come from .NET, plus a maintained library for Argon2id. Formats .NET does not offer directly (COSE, XAES-256-GCM) are composed from .NET primitives and must pass the official published test vectors.
 4. **Fail closed.** Unknown formats, failed integrity checks and unsupported algorithms are errors. Nothing falls back to something weaker.
@@ -56,7 +56,7 @@ The cache makes search instant and lets the vault open offline. One file per acc
 | 2. AES-256-GCM over the complete payload | everything layer 1 leaves readable: organization names, IDs, dates, item types | a key derived (HKDF-SHA256) from the user key **and** a random file secret |
 | 3. Windows DPAPI | the file secret, and the header needed before unlocking (derivation settings, wrapped user key) | the Windows user |
 
-A copied cache file therefore needs both the Windows account and the master password.
+A copied cache file therefore needs both the Windows account and the master password, unless the user chose to [stay unlocked](#staying-unlocked).
 
 - Every write uses a new file secret and nonce, and replaces the file atomically.
 - Format version, account and server are authenticated, so files cannot be swapped between accounts.
@@ -65,9 +65,27 @@ A copied cache file therefore needs both the Windows account and the master pass
 - Removing an account, or a session the server revoked, deletes the cache. If the user key was replaced on the server, the vault is locked and loaded again with the master password. Only an answer from Vaultwarden itself counts, not an unreachable server or the error page of a proxy.
 - When an open vault is searched and its last check is older than 10 minutes, the plugin asks the server in the background whether it changed.
 
+## Staying unlocked
+
+Two options trade security for comfort. The user asked for them, and both are off by default.
+
+| Option | What it does | What it costs |
+| --- | --- | --- |
+| Lock time "Never" | vaults are not locked after a time, at sleep or when Windows is locked | keys stay in memory until Flow closes or the user types `vw lock` |
+| Unlock vaults when Flow starts | the user key of each opened vault is stored, so no master password is needed at the next start | **the Windows account alone then opens the vaults**, for anyone and any program that can use it |
+
+The stored key:
+
+- is one file per account next to the cache, protected with DPAPI for the Windows user and tied to the account. It is never stored in a readable form, and it is not the master password.
+- is deleted when the option is turned off, on `vw lock`, when the account is removed, and when the server ended the session. After `vw lock`, the vault stays locked until the master password is entered.
+- stays when the vaults lock on their own or Flow closes. With this option, an automatic lock can therefore be undone by restarting Flow.
+- is not used if it is damaged or belongs to another account. The master password is asked for instead.
+
+Items marked for master password re-prompt still ask for it.
+
 ## In memory
 
-- Vault keys exist only while unlocked. They are cleared on lock, after 15 minutes without use (adjustable), at sleep, when Windows is locked, and on exit. Locking also wins against a synchronization that is still running.
+- Vault keys exist only while unlocked. They are cleared on lock, after 15 minutes without use (adjustable), at sleep, when Windows is locked, and on exit. The automatic lock [can be turned off](#staying-unlocked). Locking also wins against a synchronization that is still running.
 - Items stay encrypted. Name, username, addresses and notes are decrypted for search (notes not for items marked for re-prompt); a password only at the moment it is copied.
 - Items marked for master password re-prompt ask again before a secret is copied.
 - Passwords an organization hides from the user are not offered.
@@ -90,7 +108,7 @@ Flow Launcher writes the title, the second line and the typed search text of **e
 
 - Malware or another Flow plugin running as the same Windows user **while the vault is unlocked**. Flow runs all .NET plugins in one process.
 - A keylogger capturing the master password.
-- Someone with access to the Windows account *and* the master password. 2FA protects the server login, not the local cache.
+- Someone with access to the Windows account *and* the master password. If the user stays unlocked after a restart, the Windows account is enough. 2FA protects the server login, not the local cache.
 - .NET strings cannot be reliably erased. Secrets are held in byte arrays where possible, and strings are kept short-lived.
 
 ## Must be true before the first release
