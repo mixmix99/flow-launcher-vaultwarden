@@ -1,0 +1,36 @@
+<UserControl
+    x:Class="Flow.Launcher.Plugin.Vaultwarden.View.SettingsView"
+    xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <UserControl.Resources>
+        <BooleanToVisibilityConverter x:Key="Visible" />
+    </UserControl.Resources>
+
+    <!-- Input controls carry no own Style, so the implicit styles of Flow's theme stay in place. -->
+    <StackPanel Margin="70,14,20,14">
+        <StackPanel Margin="0,0,0,12" Visibility="{Binding IsUnreadable, Converter={StaticResource Visible}}">
+            <TextBlock Text="The stored accounts cannot be read. They belong to another Windows user or are damaged." TextWrapping="Wrap" />
+            <Button Margin="0,8,0,0" Padding="12,4" HorizontalAlignment="Left" Click="OnResetClick" Content="Forget the stored accounts" />
+        </StackPanel>
+
+        <ItemsControl ItemsSource="{Binding Accounts}">
+            <ItemsControl.ItemTemplate>
+                <DataTemplate>
+                    <DockPanel Margin="0,0,0,12">
+                        <Button Margin="8,0,0,0" Padding="12,4" VerticalAlignment="Center" Click="OnRemoveClick" Content="Remove" DockPanel.Dock="Right" />
+                        <Button Margin="8,0,0,0" Padding="12,4" VerticalAlignment="Center" Click="OnSignInClick" Content="Sign in again" DockPanel.Dock="Right" />
+                        <StackPanel>
+                            <TextBlock FontSize="14" Text="{Binding Name}" />
+                            <TextBlock Opacity="0.7" Text="{Binding Email}" />
+                            <TextBlock Opacity="0.7" Text="{Binding Server}" />
+                        </StackPanel>
+                    </DockPanel>
+                </DataTemplate>
+            </ItemsControl.ItemTemplate>
+        </ItemsControl>
+
+        <Button Padding="12,4" HorizontalAlignment="Left" Click="OnAddClick" Content="Add account" />
+        <TextBlock Margin="0,12,0,0" Opacity="0.7" Text="Accounts are stored encrypted for your Windows user. Your master password is never stored." TextWrapping="Wrap" />
+    </StackPanel>
+</UserControl>

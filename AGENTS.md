@@ -29,6 +29,20 @@ Scripts/                                 Build, Publish (installs into Flow), Pa
 - Every change to logic needs a test. User-facing texts are English.
 - Work on a branch and open a pull request. `main` takes squash merges only and needs the `build` check.
 
+## Live tests
+
+The tests in `Integration/` sign in to a real Vaultwarden. They are skipped unless both variables point to this computer, and they create throwaway accounts. Never point them at a real server. Run them after every change to sign-in or protocol.
+
+```powershell
+docker network create vwtest
+docker run -d --name vwtest-mail --network vwtest -p 127.0.0.1:18025:8025 axllent/mailpit
+docker run -d --name vwtest-server --network vwtest -p 127.0.0.1:18080:80 -e I_REALLY_WANT_VOLATILE_STORAGE=true -e DOMAIN=http://localhost:18080 -e SMTP_HOST=vwtest-mail -e SMTP_PORT=1025 -e SMTP_SECURITY=off -e SMTP_FROM=test@example.com -e LOGIN_RATELIMIT_SECONDS=1 -e LOGIN_RATELIMIT_MAX_BURST=200 vaultwarden/server:1.38.0
+$env:VAULTWARDEN_TEST_URL = 'http://localhost:18080'
+$env:VAULTWARDEN_TEST_MAIL_URL = 'http://localhost:18025'
+dotnet test Vaultwarden.sln
+docker rm -f vwtest-server vwtest-mail; docker network rm vwtest
+```
+
 ## Definition of done
 
 1. `dotnet test Vaultwarden.sln` is green with no new warnings.

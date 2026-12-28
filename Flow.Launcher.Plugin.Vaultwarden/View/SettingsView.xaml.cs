@@ -1,0 +1,106 @@
+using System.Windows;
+using System.Windows.Controls;
+using Flow.Launcher.Plugin.Vaultwarden.Core.Accounts;
+using Flow.Launcher.Plugin.Vaultwarden.ViewModel;
+
+namespace Flow.Launcher.Plugin.Vaultwarden.View
+{
+    /// <summary>
+    ///     The settings panel of the plugin.
+    /// </summary>
+    public partial class SettingsView : UserControl
+    {
+        #region Private Fields
+
+        /// <summary>
+        ///     The view model.
+        /// </summary>
+        private readonly SettingsViewModel _viewModel;
+
+        #endregion
+
+        #region Constructors + Dispose
+
+        /// <summary>
+        ///     Creates the panel.
+        /// </summary>
+        /// <param name="viewModel">The view model.</param>
+        public SettingsView(SettingsViewModel viewModel)
+        {
+            _viewModel = viewModel;
+            DataContext = viewModel;
+            InitializeComponent();
+        }
+
+        #endregion
+
+        #region Event handlers
+
+        /// <summary>
+        ///     Adds an account.
+        /// </summary>
+        /// <param name="sender">The button.</param>
+        /// <param name="e">The event arguments.</param>
+        private void OnAddClick(object sender, RoutedEventArgs e) => SignIn(null);
+
+        /// <summary>
+        ///     Removes an account after a question.
+        /// </summary>
+        /// <param name="sender">The button.</param>
+        /// <param name="e">The event arguments.</param>
+        private void OnRemoveClick(object sender, RoutedEventArgs e)
+        {
+            if ((sender as FrameworkElement)?.DataContext is not VaultAccount account) return;
+            if (Confirm($"Remove \"{account.Name}\" from this computer? The vault on the server is not changed.")) _viewModel.Remove(account);
+        }
+
+        /// <summary>
+        ///     Forgets the unreadable accounts after a question.
+        /// </summary>
+        /// <param name="sender">The button.</param>
+        /// <param name="e">The event arguments.</param>
+        private void OnResetClick(object sender, RoutedEventArgs e)
+        {
+            if (Confirm("Forget all stored accounts? You then have to sign in again. The vaults on the servers are not changed.")) _viewModel.Reset();
+        }
+
+        /// <summary>
+        ///     Signs in to an account again.
+        /// </summary>
+        /// <param name="sender">The button.</param>
+        /// <param name="e">The event arguments.</param>
+        private void OnSignInClick(object sender, RoutedEventArgs e) => SignIn((sender as FrameworkElement)?.DataContext as VaultAccount);
+
+        #endregion
+
+        #region Private Methods
+
+        #region Confirm
+
+        /// <summary>
+        ///     Asks before something is removed.
+        /// </summary>
+        /// <param name="question">The question.</param>
+        /// <returns>True if the user agreed.</returns>
+        private static bool Confirm(string question) =>
+            MessageBox.Show(question, "Vaultwarden", MessageBoxButton.YesNo, MessageBoxImage.Question, MessageBoxResult.No) == MessageBoxResult.Yes;
+
+        #endregion
+
+        #region SignIn
+
+        /// <summary>
+        ///     Opens the sign-in window.
+        /// </summary>
+        /// <param name="account">The account to sign in again, or null for a new one.</param>
+        private void SignIn(VaultAccount? account)
+        {
+            new SignInWindow(new SignInViewModel(_viewModel.Store, account)) { Owner = Window.GetWindow(this) }.ShowDialog();
+            _viewModel.Refresh();
+        }
+
+        #endregion
+
+        #endregion
+    }
+}

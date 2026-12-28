@@ -1,6 +1,6 @@
 # Security design
 
-Status: **design, not implemented yet.** Only the DPAPI helper exists. Server behaviour was read from the source of Vaultwarden 1.38.0.
+Status: **sign-in with 2FA and the encrypted account settings are implemented.** The encrypted cache, unlocking, search and copying are design only. Server behaviour was read from the source of Vaultwarden 1.38.0.
 
 ## Ground rules
 
@@ -14,11 +14,15 @@ Status: **design, not implemented yet.** Only the DPAPI helper exists. Server be
 
 2FA is required whenever the server asks for it. The dialog is a separate window.
 
-1. Ask the server for the key derivation settings. Refuse values below the official minimums.
+Only HTTPS addresses are accepted, except for a server on this computer. Redirects are not followed.
+
+1. Ask the server for the key derivation settings. Refuse values that are too weak (below 5,000 PBKDF2 iterations, or 2 iterations and 16 MiB for Argon2id) or that would freeze the computer. In that case no login hash is sent.
 2. Derive the master key locally. Send only the login hash, never the master password.
 3. If the account uses 2FA, the server refuses the login and lists the available methods (`TwoFactorProviders2`).
 4. The dialog shows the supported methods. The login is repeated with the chosen method and the code.
-5. The server returns an access token (2 hours) and a refresh token (30 days, renewed on use).
+5. The server returns an access token (2 hours) and a refresh token (30 days, renewed on use). The access token is never stored.
+
+The typed password is copied into a byte array, which is cleared after the login. The login hash stays in memory while the window is open, so a wrong code does not need the password again.
 
 | Method | ID | Plan | How |
 | --- | --- | --- | --- |
@@ -40,7 +44,7 @@ If an account only has unsupported methods, the plugin says so.
 
 ## Encrypted settings
 
-The complete account list (name, server, email, device ID) and the tokens are stored as DPAPI-protected data. Only harmless options, such as the lock timeout, stay readable. The master password is never stored.
+The complete account list (name, server, email, device ID) and the tokens are stored as DPAPI-protected data. Only harmless options, such as the lock timeout, stay readable. The master password is never stored. If the stored accounts cannot be read, for example under another Windows user, nothing is overwritten until the user resets them.
 
 ## Encrypted cache
 
@@ -79,4 +83,4 @@ A copied cache file therefore needs both the Windows account and the master pass
 - All official password-login test vectors pass, for V1 and V2 accounts, including organization items.
 - Changed, truncated and swapped cache files are rejected in tests.
 - A test searches the settings and cache files for known plain values and finds none.
-- Sign-in was tried against a real Vaultwarden test server with each supported 2FA method.
+- Sign-in was tried against a real Vaultwarden test server with each supported 2FA method. *Done for authenticator app and email codes (1.38.0); YubiKey is still open.*
