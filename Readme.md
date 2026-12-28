@@ -30,7 +30,7 @@ The menu of an item shows everything it contains. Secrets stay hidden:
 
 <img src="docs/images/item-menu.png" width="700" alt="Menu of an item: user name, password, one-time code, website, fields, notes and a file">
 
-`vw lock` locks all vaults, `vw sync` loads changes. Vaults lock on their own after 15 minutes without use, at sleep, and when Windows is locked. Copied values are removed from the clipboard after 30 seconds. Both times can be changed in the settings:
+`vw lock` locks all vaults, `vw sync` loads changes. Vaults lock on their own after 15 minutes without use, at sleep, and when Windows is locked. Copied values are removed from the clipboard after 30 seconds. Both times can be changed in the settings. There you can also turn the automatic lock off, or let the vaults open without the master password when Flow starts. Both are more convenient but less secure, see [Staying unlocked](docs/security-design.md#staying-unlocked).
 
 <img src="docs/images/settings.png" width="700" alt="Settings page with two accounts, lock and clipboard times and the search option">
 

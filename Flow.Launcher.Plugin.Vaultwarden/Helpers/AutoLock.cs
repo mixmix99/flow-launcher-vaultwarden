@@ -3,7 +3,8 @@ using Microsoft.Win32;
 namespace Flow.Launcher.Plugin.Vaultwarden.Helpers
 {
     /// <summary>
-    ///     Locks the vaults when they were not used for a while, when Windows is locked and when the computer goes to sleep.
+    ///     Locks the vaults when they were not used for a while, when Windows is locked and when the computer goes to sleep. Does
+    ///     nothing if the user turned the automatic lock off.
     /// </summary>
     internal sealed class AutoLock : IDisposable
     {
@@ -19,9 +20,9 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Helpers
         #region Private Fields
 
         /// <summary>
-        ///     Returns the time without use after which the vaults are locked.
+        ///     Returns the time without use after which the vaults are locked, or null for never.
         /// </summary>
-        private readonly Func<TimeSpan> _getLimit;
+        private readonly Func<TimeSpan?> _getLimit;
 
         /// <summary>
         ///     When the vaults were used last, in milliseconds since the start of Windows.
@@ -45,9 +46,9 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Helpers
         /// <summary>
         ///     Starts watching.
         /// </summary>
-        /// <param name="getLimit">Returns the time without use after which the vaults are locked.</param>
+        /// <param name="getLimit">Returns the time without use after which the vaults are locked, or null for never.</param>
         /// <param name="lockVaults">Locks the vaults.</param>
-        public AutoLock(Func<TimeSpan> getLimit, Action lockVaults)
+        public AutoLock(Func<TimeSpan?> getLimit, Action lockVaults)
         {
             _getLimit = getLimit;
             _lock = lockVaults;
@@ -78,10 +79,22 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Helpers
         /// <param name="now">The time in milliseconds since the start of Windows.</param>
         public void Check(long now)
         {
-            if (now - Interlocked.Read(ref _lastUse) < _getLimit().TotalMilliseconds) return;
+            if (_getLimit() is not { } limit || now - Interlocked.Read(ref _lastUse) < limit.TotalMilliseconds) return;
 
             Touch();
             _lock();
+        }
+
+        #endregion
+
+        #region LockWhenAway
+
+        /// <summary>
+        ///     Locks because the user leaves the computer.
+        /// </summary>
+        public void LockWhenAway()
+        {
+            if (_getLimit() is not null) _lock();
         }
 
         #endregion
@@ -106,7 +119,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Helpers
         /// <param name="e">The event arguments.</param>
         private void OnPowerModeChanged(object sender, PowerModeChangedEventArgs e)
         {
-            if (e.Mode == PowerModes.Suspend) _lock();
+            if (e.Mode == PowerModes.Suspend) LockWhenAway();
         }
 
         /// <summary>
@@ -116,7 +129,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Helpers
         /// <param name="e">The event arguments.</param>
         private void OnSessionSwitch(object sender, SessionSwitchEventArgs e)
         {
-            if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.SessionLogoff or SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect) _lock();
+            if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.SessionLogoff or SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect) LockWhenAway();
         }
 
         #endregion

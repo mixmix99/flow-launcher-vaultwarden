@@ -580,6 +580,108 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests
 
         #endregion
 
+        #region StoredKey_IsOnlyKeptIfWanted
+
+        /// <summary>
+        ///     Without the option no key is stored. Turning it on stores the key of an open vault, turning it off deletes it.
+        /// </summary>
+        [Fact]
+        public async Task StoredKey_IsOnlyKeptIfWanted()
+        {
+            await UnlockOnlineAsync();
+            Assert.Empty(Directory.GetFiles(_folder, "*.key"));
+
+            _service.SetKeepsKeys(true);
+            var file = Encoding.Latin1.GetString(await File.ReadAllBytesAsync(Directory.GetFiles(_folder, "*.key").Single()));
+            Assert.DoesNotContain(Encoding.Latin1.GetString(_builder.UserKey[..32]), file);
+            Assert.DoesNotContain(Encoding.Latin1.GetString(_builder.UserKey[32..]), file);
+
+            _service.SetKeepsKeys(false);
+            Assert.Empty(Directory.GetFiles(_folder, "*.key"));
+            Assert.NotNull(_service.Find(_account.Id));
+        }
+
+        #endregion
+
+        #region StoredKey_Restart_OpensOffline
+
+        /// <summary>
+        ///     With the option, a new start opens the vault without a password or server, also after an automatic lock. Items marked for
+        ///     re-prompt still need the right password.
+        /// </summary>
+        [Fact]
+        public async Task StoredKey_Restart_OpensOffline()
+        {
+            _service.SetKeepsKeys(true);
+            await UnlockOnlineAsync();
+            _service.Lock();
+            _service.Dispose();
+
+            using var restarted = CreateService();
+            restarted.OpenWithStoredKeys();
+            Assert.Null(restarted.Find(_account.Id));
+
+            restarted.SetKeepsKeys(true);
+            restarted.OpenWithStoredKeys();
+            var vault = restarted.Find(_account.Id)!;
+            Assert.Equal("password-plain", vault.Read(vault.Items[0], vault.GetFields(vault.Items[0]).Single(field => field.Key == VaultField.Password)));
+            Assert.False(await restarted.CheckPasswordAsync(_account, "wrong"u8.ToArray()));
+        }
+
+        #endregion
+
+        #region StoredKey_LockedByUserOrRemoved_IsDeleted
+
+        /// <summary>
+        ///     Locking by hand and removing the account delete the stored key, so nothing opens at the next start.
+        /// </summary>
+        [Theory]
+        [InlineData(true)]
+        [InlineData(false)]
+        public async Task StoredKey_LockedByUserOrRemoved_IsDeleted(bool isLock)
+        {
+            _service.SetKeepsKeys(true);
+            await UnlockOnlineAsync();
+            Assert.Single(Directory.GetFiles(_folder, "*.key"));
+
+            if (isLock) _service.LockAndForgetKeys();
+            else _service.Remove(_account.Id);
+
+            Assert.Empty(Directory.GetFiles(_folder, "*.key"));
+            _service.OpenWithStoredKeys();
+            Assert.Null(_service.Find(_account.Id));
+        }
+
+        #endregion
+
+        #region StoredKey_DamagedOrOfAnotherAccount_IsNotUsed
+
+        /// <summary>
+        ///     A changed key file, or one of another account, opens nothing and does not stop the start.
+        /// </summary>
+        [Fact]
+        public async Task StoredKey_DamagedOrOfAnotherAccount_IsNotUsed()
+        {
+            _service.SetKeepsKeys(true);
+            await UnlockOnlineAsync();
+            _service.Lock();
+            var path = Directory.GetFiles(_folder, "*.key").Single();
+            var other = new VaultAccount { Name = "other", Server = _account.Server, Email = _account.Email, RefreshToken = "other" };
+            _store.Save(other);
+            File.Copy(path, Path.Combine(_folder, $"{other.Id:N}.key"));
+            File.Copy(Path.ChangeExtension(path, ".bin"), Path.Combine(_folder, $"{other.Id:N}.bin"));
+            var bytes = await File.ReadAllBytesAsync(path);
+            bytes[^20] ^= 1;
+            await File.WriteAllBytesAsync(path, bytes);
+
+            _service.OpenWithStoredKeys();
+
+            Assert.Null(_service.Find(_account.Id));
+            Assert.Null(_service.Find(other.Id));
+        }
+
+        #endregion
+
         #region CheckPassword_OnlyRightOne_IsAccepted
 
         /// <summary>

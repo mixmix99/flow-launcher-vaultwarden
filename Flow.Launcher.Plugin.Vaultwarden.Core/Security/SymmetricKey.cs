@@ -137,6 +137,35 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Security
 
         #endregion
 
+        #region FromStored
+
+        /// <summary>
+        ///     Reads a key written by <see cref="ToStored" />.
+        /// </summary>
+        /// <param name="data">The bytes.</param>
+        /// <returns>The key.</returns>
+        public static SymmetricKey FromStored(byte[] data)
+        {
+            if (data is not { Length: > 0 }) throw new CryptographicException("The key is empty.");
+
+            var content = data[1..];
+            try
+            {
+                return data[0] switch
+                {
+                    0 when content.Length == 2 * KeySize => new SymmetricKey(AesCbcHmac, content[..KeySize], content[KeySize..]),
+                    1 => FromCose(content),
+                    _ => throw new CryptographicException("The key type is not supported.")
+                };
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(content);
+            }
+        }
+
+        #endregion
+
         #region FromMasterKey
 
         /// <summary>
@@ -146,6 +175,39 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Security
         /// <returns>The key.</returns>
         public static SymmetricKey FromMasterKey(byte[] masterKey) =>
             new(AesCbcHmac, HKDF.Expand(HashAlgorithmName.SHA256, masterKey, KeySize, "enc"u8.ToArray()), HKDF.Expand(HashAlgorithmName.SHA256, masterKey, KeySize, "mac"u8.ToArray()));
+
+        #endregion
+
+        #region ToStored
+
+        /// <summary>
+        ///     Writes the key: one byte for the kind (0 classic, 1 COSE), then the key. The caller protects and clears the bytes.
+        /// </summary>
+        /// <returns>The bytes.</returns>
+        public byte[] ToStored()
+        {
+            if (Algorithm == AesCbcHmac) return [0, .. EncryptionKey, .. MacKey];
+
+            var writer = new CborWriter();
+            writer.WriteStartMap(KeyId is null ? 3 : 4);
+            writer.WriteInt64(1);
+            writer.WriteInt64(4);
+            if (KeyId is not null)
+            {
+                writer.WriteInt64(2);
+                writer.WriteByteString(KeyId);
+            }
+
+            writer.WriteInt64(3);
+            writer.WriteInt64(Algorithm);
+            writer.WriteInt64(-1);
+            writer.WriteByteString(EncryptionKey);
+            writer.WriteEndMap();
+            var cose = writer.Encode();
+            byte[] data = [1, .. cose];
+            CryptographicOperations.ZeroMemory(cose);
+            return data;
+        }
 
         #endregion
 

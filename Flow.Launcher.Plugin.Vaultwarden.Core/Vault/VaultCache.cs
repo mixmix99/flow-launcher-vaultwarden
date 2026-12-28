@@ -28,6 +28,16 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
         private const int NonceSize = 12;
 
         /// <summary>
+        ///     The end of the name of a key file.
+        /// </summary>
+        private const string KeyFile = ".key";
+
+        /// <summary>
+        ///     The DPAPI purpose of a key file. The local id of the account follows, so files cannot be swapped.
+        /// </summary>
+        private const string KeyPurpose = "unlock/";
+
+        /// <summary>
         ///     The end of the name of a file that is not complete yet.
         /// </summary>
         private const string NewFile = ".new";
@@ -58,7 +68,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
         #region Delete
 
         /// <summary>
-        ///     Deletes the file of an account.
+        ///     Deletes the files of an account.
         /// </summary>
         /// <param name="accountId">The local id.</param>
         public void Delete(Guid accountId)
@@ -66,6 +76,8 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
             lock (_lock)
             {
                 if (!Directory.Exists(folder)) return;
+
+                File.Delete(GetKeyPath(accountId));
 
                 // A leftover of an interrupted write goes too.
                 File.Delete(GetPath(accountId) + NewFile);
@@ -83,7 +95,21 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
         public void DeleteAll()
         {
             if (!Directory.Exists(folder)) return;
+            DeleteKeys();
             foreach (var path in Directory.GetFiles(folder, "*.bin*")) File.Delete(path);
+        }
+
+        #endregion
+
+        #region DeleteKeys
+
+        /// <summary>
+        ///     Deletes the stored keys of all accounts.
+        /// </summary>
+        public void DeleteKeys()
+        {
+            if (!Directory.Exists(folder)) return;
+            foreach (var path in Directory.GetFiles(folder, "*" + KeyFile)) File.Delete(path);
         }
 
         #endregion
@@ -129,6 +155,32 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
         /// <param name="account">The account.</param>
         /// <returns>The header, or null if the file is missing, changed or belongs to another account.</returns>
         public CacheHeader? ReadHeader(VaultAccount account) => TryRead(account, out _, out var header, out _) ? header : null;
+
+        #endregion
+
+        #region ReadKey
+
+        /// <summary>
+        ///     Reads the stored key of an account.
+        /// </summary>
+        /// <param name="accountId">The local id.</param>
+        /// <returns>The user key, or null if there is none or it cannot be read.</returns>
+        public SymmetricKey? ReadKey(Guid accountId)
+        {
+            byte[]? data = null;
+            try
+            {
+                return File.Exists(GetKeyPath(accountId)) && DpapiProtector.TryUnprotect(File.ReadAllBytes(GetKeyPath(accountId)), KeyPurpose + accountId.ToString("N"), out data) ? SymmetricKey.FromStored(data) : null;
+            }
+            catch (Exception exception) when (exception is not OutOfMemoryException)
+            {
+                return null;
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(data);
+            }
+        }
 
         #endregion
 
@@ -184,6 +236,29 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
 
         #endregion
 
+        #region WriteKey
+
+        /// <summary>
+        ///     Stores the user key, readable only for the current Windows user. Only used if the user wants to stay unlocked.
+        /// </summary>
+        /// <param name="accountId">The local id.</param>
+        /// <param name="userKey">The user key.</param>
+        public void WriteKey(Guid accountId, SymmetricKey userKey)
+        {
+            var data = userKey.ToStored();
+            try
+            {
+                Directory.CreateDirectory(folder);
+                File.WriteAllBytes(GetKeyPath(accountId), DpapiProtector.Protect(data, KeyPurpose + accountId.ToString("N")));
+            }
+            finally
+            {
+                CryptographicOperations.ZeroMemory(data);
+            }
+        }
+
+        #endregion
+
         #endregion
 
         #region Private Methods
@@ -208,6 +283,17 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Core.Vault
                 CryptographicOperations.ZeroMemory(material);
             }
         }
+
+        #endregion
+
+        #region GetKeyPath
+
+        /// <summary>
+        ///     Returns the path of a key file.
+        /// </summary>
+        /// <param name="accountId">The local id.</param>
+        /// <returns>The path.</returns>
+        private string GetKeyPath(Guid accountId) => Path.Combine(folder, $"{accountId:N}{KeyFile}");
 
         #endregion
 

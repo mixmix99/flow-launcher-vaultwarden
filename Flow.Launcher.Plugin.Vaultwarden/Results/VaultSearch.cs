@@ -113,7 +113,7 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Results
             rows.AddRange(items.OrderByDescending(row => row.Score).ThenBy(row => row.Title, StringComparer.CurrentCultureIgnoreCase).Take(MaxItems));
             if (!accounts.Any(account => vaults.Find(account.Id) is not null)) return rows;
 
-            AddCommand(rows, search, "Lock vaults", "Clears the keys from memory", _ => vaults.Lock());
+            AddCommand(rows, search, "Lock vaults", "Clears the keys from memory", _ => LockVaults());
             AddCommand(rows, search, "Sync vaults", "Loads changes from the servers", context => _ = actions.SyncAsync(accounts, query));
             return rows;
         }
@@ -244,6 +244,25 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Results
                 row.RecordKey = item.Id;
                 row.ContextData = new Entry(account, item);
                 yield return row;
+            }
+        }
+
+        #endregion
+
+        #region LockVaults
+
+        /// <summary>
+        ///     Locks all vaults, also for the next start.
+        /// </summary>
+        private void LockVaults()
+        {
+            try
+            {
+                vaults.LockAndForgetKeys();
+            }
+            catch (Exception exception) when (exception is System.IO.IOException or UnauthorizedAccessException)
+            {
+                api.ShowMsg("Vaultwarden", "The vaults are locked, but a stored key could not be deleted. They may open again when Flow starts.");
             }
         }
 

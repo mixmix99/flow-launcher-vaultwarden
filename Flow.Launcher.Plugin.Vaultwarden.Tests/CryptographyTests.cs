@@ -122,6 +122,45 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests
 
         #endregion
 
+        #region StoredKey_BothKinds_ReadBackEqual
+
+        /// <summary>
+        ///     Classic and COSE keys are the same after storing them. Other data is refused.
+        /// </summary>
+        [Theory]
+        [InlineData(SymmetricKey.Aes256Gcm, 16)]
+        [InlineData(SymmetricKey.XAes256Gcm, 16)]
+        [InlineData(SymmetricKey.XAes256Gcm, 18)]
+        [InlineData(SymmetricKey.XAes256Gcm, 0)]
+        [InlineData(SymmetricKey.AesCbcHmac, 0)]
+        public void StoredKey_BothKinds_ReadBackEqual(long algorithm, int keyIdLength)
+        {
+            var bytes = RandomNumberGenerator.GetBytes(64);
+            var writer = new System.Formats.Cbor.CborWriter();
+            writer.WriteStartMap(keyIdLength > 0 ? 3 : 2);
+            if (keyIdLength > 0)
+            {
+                writer.WriteInt64(2);
+                writer.WriteByteString(new byte[keyIdLength]);
+            }
+
+            writer.WriteInt64(3);
+            writer.WriteInt64(algorithm);
+            writer.WriteInt64(-1);
+            writer.WriteByteString(bytes[..32]);
+            writer.WriteEndMap();
+            using var key = algorithm == SymmetricKey.AesCbcHmac ? SymmetricKey.FromBytes(bytes) : SymmetricKey.FromCose(writer.Encode());
+
+            using var read = SymmetricKey.FromStored(key.ToStored());
+
+            Assert.Equal((key.Algorithm, key.EncryptionKey, key.MacKey, key.KeyId), (read.Algorithm, read.EncryptionKey, read.MacKey, read.KeyId), (first, second) => first.Algorithm == second.Algorithm && first.EncryptionKey.SequenceEqual(second.EncryptionKey) && first.MacKey.SequenceEqual(second.MacKey) && (first.KeyId ?? []).SequenceEqual(second.KeyId ?? []));
+            Assert.Throws<CryptographicException>(() => SymmetricKey.FromStored([]));
+            Assert.Throws<CryptographicException>(() => SymmetricKey.FromStored([0, 1, 2]));
+            Assert.Throws<CryptographicException>(() => SymmetricKey.FromStored([9, .. bytes]));
+        }
+
+        #endregion
+
         #region OneTimeCode_PlainSecret_IsAccepted
 
         /// <summary>

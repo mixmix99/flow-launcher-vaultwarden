@@ -38,6 +38,32 @@ namespace Flow.Launcher.Plugin.Vaultwarden.Tests
 
         #endregion
 
+        #region AutoLock_Never_DoesNotLock
+
+        /// <summary>
+        ///     Leaving the computer locks the vaults, unless the user turned the automatic lock off.
+        /// </summary>
+        [Fact]
+        public void AutoLock_Never_DoesNotLock()
+        {
+            var locked = 0;
+            var settings = new Settings();
+            using var autoLock = new AutoLock(settings.GetLockTime, () => locked++);
+            autoLock.LockWhenAway();
+            Assert.Equal(1, locked);
+
+            settings.LockAfterMinutes = Settings.NeverLock;
+            autoLock.LockWhenAway();
+            autoLock.Check(Environment.TickCount64 + 24 * 3_600_000L);
+            Assert.Equal(1, locked);
+
+            // A missing or wrong number must not turn the lock off.
+            settings.LockAfterMinutes = 0;
+            Assert.Equal(TimeSpan.FromMinutes(1), settings.GetLockTime());
+        }
+
+        #endregion
+
         #region CleanFileName_UnsafeNames_StayInFolder
 
         /// <summary>
