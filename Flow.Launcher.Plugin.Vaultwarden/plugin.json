@@ -1,0 +1,13 @@
+{
+    "$schema": "https://www.flowlauncher.com/schemas/plugin.schema.json",
+    "ID": "A0007F16-7D61-4F9A-B64A-1805D338AC7B",
+    "ActionKeywords": [ "vw" ],
+    "Name": "Vaultwarden",
+    "Description": "Search your own Vaultwarden vaults (unofficial, read-only)",
+    "Author": "mixmix99",
+    "Version": "0.0.0",
+    "Language": "csharp",
+    "Website": "https://github.com/mixmix99/flow-launcher-vaultwarden",
+    "IcoPath": "Images\\icon.png",
+    "ExecuteFileName": "Flow.Launcher.Plugin.Vaultwarden.dll"
+}
